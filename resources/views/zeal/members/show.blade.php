@@ -108,11 +108,13 @@
                 <svg style="width: 14px; height: 14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
                 一覧に戻る
             </a>
+            @if(auth()->user()->role->isManagerOrAbove())
             <a href="{{ route('zeal.members.edit', $member) }}"
                style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: #059669; color: white; border-radius: 6px; font-size: 13px; font-weight: 600; text-decoration: none; border: none;">
                 <svg style="width: 14px; height: 14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
                 編集
             </a>
+            @endif
             @if(auth()->user()->role->isExecutive())
                 <form method="POST" action="{{ route('zeal.members.destroy', $member) }}"
                       onsubmit="return confirm('「' + {{ \Illuminate\Support\Js::from($member->name) }} + '」を削除します。この操作は取り消せません。よろしいですか？')">
@@ -289,7 +291,7 @@
         <div x-show="tab === 'history'" x-cloak style="padding: 24px;">
 
             {{-- アクションボタン（在籍中のみ表示）--}}
-            @if($isActive)
+            @if($isActive && auth()->user()->role->isManagerOrAbove())
                 <div style="display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
                     <button type="button" @click="showPlanModal = true"
                             style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: #059669; color: white; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;">
@@ -373,6 +375,7 @@
     </div>
     {{-- /タブコンテナ --}}
 
+    @if(auth()->user()->role->isManagerOrAbove())
     {{-- ========== モーダル: プラン変更 ========== --}}
     <div class="zeal-modal-overlay" x-show="showPlanModal" x-cloak @click.self="showPlanModal = false">
         <div class="zeal-modal-box">
@@ -521,6 +524,7 @@
             </form>
         </div>
     </div>
+    @endif
 
 </div>
 {{-- /Alpine.js コンポーネントルート --}}

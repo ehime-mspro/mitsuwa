@@ -32,7 +32,11 @@
         <div style="font-weight: 600; font-size: 14px; color: #92400e; margin-bottom: 6px;">ZEAL 経営試算表について</div>
         <ul style="font-size: 12px; color: #a16207; margin: 0; padding-left: 18px; line-height: 1.8;">
             <li>ZEAL/DAD は <strong>6月始まり</strong>の会計年度です（例: 2025年度 = 2025/06〜2026/05）</li>
-            <li>項目の追加・編集は「<a href="{{ route('admin.master.zeal-simulation-categories.index') }}" style="color: #059669; text-decoration: underline;">項目マスター</a>」から行います</li>
+            @if(auth()->user()->role->isExecutive())
+                <li>項目の追加・編集は「<a href="{{ route('admin.master.zeal-simulation-categories.index') }}" style="color: #059669; text-decoration: underline;">項目マスター</a>」から行います</li>
+            @else
+                <li>項目の追加・編集は、経営層が「項目マスター」から行います</li>
+            @endif
             <li>売上連動行（ロイヤリティ・決済手数料 等）と集計行（経費計・営業利益・累計利益）は自動計算されます</li>
         </ul>
     </div>
