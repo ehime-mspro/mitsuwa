@@ -71,12 +71,14 @@
                         新規に建売物件を登録してから契約登録を行ってください。
                     @endif
                 </div>
+                @if(auth()->user()->role->isManagerOrAbove())
                 <a href="{{ route('housing.properties.create') }}"
                    style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: #059669; color: white; font-size: 13px; font-weight: 600; border-radius: 4px; border: 1px solid #059669; text-decoration: none;"
                    onmouseover="this.style.background='#047857';"
                    onmouseout="this.style.background='#059669';">
                     建売物件を新規登録する
                 </a>
+                @endif
             </div>
         @else
             <div style="overflow-x: auto;">
@@ -141,12 +143,16 @@
 
                                 {{-- 7. アクション --}}
                                 <td class="px-3 py-3 border-b border-gray-100 text-center whitespace-nowrap">
+                                @if(auth()->user()->role->isManagerOrAbove())
                                     <a href="{{ route('housing.contracts.create', $prop) }}"
                                        style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; background: #059669; color: white; font-size: 12px; font-weight: 600; border-radius: 4px; border: 1px solid #059669; text-decoration: none;"
                                        onmouseover="this.style.background='#047857';"
                                        onmouseout="this.style.background='#059669';">
                                         この物件で契約登録
                                     </a>
+                                @else
+                                    <span class="text-gray-400">—</span>
+                                @endif
                                 </td>
                             </tr>
                         @endforeach

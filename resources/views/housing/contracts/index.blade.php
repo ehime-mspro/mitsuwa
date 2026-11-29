@@ -65,6 +65,7 @@
     <div class="mb-5" style="display: flex; align-items: center; justify-content: space-between;">
         <h1 class="text-lg font-bold text-gray-900">契約管理</h1>
 
+        @if(auth()->user()->role->isManagerOrAbove())
         {{-- 新規契約登録ドロップダウン（建売 / 注文住宅） --}}
         <div x-data="{ open: false }" style="position: relative;">
             <button type="button" @click="open = !open"
@@ -91,6 +92,7 @@
                 </a>
             </div>
         </div>
+        @endif
     </div>
 
 
