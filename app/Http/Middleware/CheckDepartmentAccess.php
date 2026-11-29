@@ -50,10 +50,8 @@ class CheckDepartmentAccess
         }
 
         // いずれかの部門に所属していればアクセス許可
-        foreach ($codes as $code) {
-            if ($user->belongsToDepartment($code)) {
-                return $next($request);
-            }
+        if ($user->canAccessDepartment(...$codes)) {
+            return $next($request);
         }
 
         abort(403, 'この部門のデータへのアクセス権限がありません。');

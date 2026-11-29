@@ -298,6 +298,27 @@ class User extends Authenticatable
         return $this->departments()->where('code', $departmentCode)->exists();
     }
 
+    /**
+     * 指定の部署のどれかのデータに入れるか（department.access の判定と同じ）。
+     *
+     * 経営層は全部署に入れる。ほかは所属する部署が $codes のどれかなら true。
+     * $codes が空なら false（部署が決まらないときは入れない）。
+     */
+    public function canAccessDepartment(string ...$codes): bool
+    {
+        if ($this->isExecutive()) {
+            return true;
+        }
+
+        foreach ($codes as $code) {
+            if ($this->belongsToDepartment($code)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // ============================================================
     // スコープ / 担当者候補
     // ============================================================
