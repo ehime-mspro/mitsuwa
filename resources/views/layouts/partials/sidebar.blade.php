@@ -150,7 +150,9 @@
     @if($hasZealAccess)
         <x-sidebar-group label="ZEAL" section="zeal">
             <x-sidebar-item :href="url('/zeal')" label="ダッシュボード" :active="request()->is('zeal') || request()->routeIs('zeal.dashboard')" />
+            @if($isManagerOrAbove)
             <x-sidebar-item :href="url('/zeal/simulations')" label="経営試算表" :active="request()->is('zeal/simulations*')" />
+            @endif
             <x-sidebar-item :href="url('/zeal/members')" label="会員管理" :active="request()->is('zeal/members*')" />
             <x-sidebar-item :href="url('/zeal/inquiries')" label="体験予約" :active="request()->is('zeal/inquiries*')" />
         </x-sidebar-group>
@@ -224,7 +226,6 @@
                 <span style="flex: 1; height: 1px; background: #D1D5DB;"></span>
             </div>
             <x-sidebar-item :href="url('/admin/users')" label="ユーザー管理" :active="request()->is('admin/users*')" />
-            <x-sidebar-item :href="url('/admin/settings')" label="マスター設定" :active="request()->is('admin/settings*')" />
         </x-sidebar-group>
     @endif
 </aside>
@@ -472,7 +473,9 @@
     @if($hasZealAccess)
         <x-sidebar-group label="ZEAL" section="zeal">
             <x-sidebar-item :href="url('/zeal')" label="ダッシュボード" :active="request()->is('zeal') || request()->routeIs('zeal.dashboard')" />
+            @if($isManagerOrAbove)
             <x-sidebar-item :href="url('/zeal/simulations')" label="経営試算表" :active="request()->is('zeal/simulations*')" />
+            @endif
             <x-sidebar-item :href="url('/zeal/members')" label="会員管理" :active="request()->is('zeal/members*')" />
             <x-sidebar-item :href="url('/zeal/inquiries')" label="体験予約" :active="request()->is('zeal/inquiries*')" />
         </x-sidebar-group>
@@ -545,7 +548,6 @@
                 <span style="flex: 1; height: 1px; background: #D1D5DB;"></span>
             </div>
             <x-sidebar-item :href="url('/admin/users')" label="ユーザー管理" :active="request()->is('admin/users*')" />
-            <x-sidebar-item :href="url('/admin/settings')" label="マスター設定" :active="request()->is('admin/settings*')" />
         </x-sidebar-group>
     @endif
 </aside>
