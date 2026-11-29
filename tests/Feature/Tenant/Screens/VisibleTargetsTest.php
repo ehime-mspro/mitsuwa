@@ -3,6 +3,7 @@
 namespace Tests\Feature\Tenant\Screens;
 
 use App\Enums\UserRole;
+use App\Models\Customer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ChecksVisibleTargets;
 
@@ -37,5 +38,21 @@ class VisibleTargetsTest extends TenantScreenTestCase
         $linked
             ? $this->assertTargetShown($html, 'GET', $url)
             : $this->assertTargetNotShown($html, 'GET', $url);
+    }
+
+    public function test_customer_delete_modal_is_only_for_executives(): void
+    {
+        $customer = Customer::create(['code' => 'CU-VT-1', 'name' => '契約なし商事', 'customer_type' => 'corporation']);
+        $url = route('tenant.customers.destroy', $customer);
+
+        $manager = $this->userWith(UserRole::Manager, 'tenant');
+        $html = $this->actingAs($manager)->get(route('tenant.customers.show', $customer))->assertOk()->getContent();
+        $this->assertEveryTargetOpensFor($html, $manager);
+        $this->assertTargetNotShown($html, 'DELETE', $url);
+
+        $executive = $this->userWith(UserRole::Executive, 'tenant');
+        $html = $this->actingAs($executive)->get(route('tenant.customers.show', $customer))->assertOk()->getContent();
+        $this->assertEveryTargetOpensFor($html, $executive);
+        $this->assertTargetShown($html, 'DELETE', $url);
     }
 }

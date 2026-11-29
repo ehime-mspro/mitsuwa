@@ -80,9 +80,9 @@ class CustomerScreensTest extends TenantScreenTestCase
         $html = $this->htmlOf($url);
         $this->assertStringNotContainsString('@click="showDeleteModal = true"', $html, '契約のある顧客に削除のボタンが出ている');
 
-        // ボタンは出ないが、古い画面などから送られても断る
-        $form = $this->parseForm($html, 'action="' . route('tenant.customers.destroy', $customer) . '"');
-        $html = $this->landed($this->submit($form, $url));
+        // ボタンも小窓のフォームも出ないが、古い画面などから送られても断る
+        $this->assertStringNotContainsString('name="_method" value="DELETE"', $html, '契約のある顧客に削除のフォームが出ている');
+        $html = $this->landed($this->actingAs($this->user)->from($url)->delete(route('tenant.customers.destroy', $customer)));
 
         $this->assertFlash($html, 'error', 'この顧客には契約履歴があるため削除できません。');
         $this->assertNotSoftDeleted($customer);

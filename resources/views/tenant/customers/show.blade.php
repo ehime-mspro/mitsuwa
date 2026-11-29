@@ -223,7 +223,8 @@
         @endif
     </div>
 
-    {{-- 削除確認モーダル --}}
+    {{-- 削除確認モーダル（開くボタンと同じ条件で描く） --}}
+    @if(auth()->user()->role->isExecutive() && ! $customer->hasContracts())
     <div x-show="showDeleteModal" x-cloak
          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" @click.self="showDeleteModal = false">
         <div class="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-6">
@@ -241,6 +242,8 @@
             </div>
         </div>
     </div>
+
+    @endif
 
 </div>
 @endsection
