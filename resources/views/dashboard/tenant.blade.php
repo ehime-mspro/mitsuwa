@@ -207,6 +207,10 @@
 
 .tenant-dashboard .building-card:hover { box-shadow: var(--shadow-md); }
 
+/* テナントに入れない人には押せない形で出す（ホバーの影なし・カーソルは既定） */
+.tenant-dashboard .building-card-static:hover { box-shadow: var(--shadow-sm); }
+.tenant-dashboard .building-card-static { cursor: default; }
+
 .tenant-dashboard .building-card-name {
     font-size: 13px;
     font-weight: 700;
