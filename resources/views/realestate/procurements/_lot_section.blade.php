@@ -95,7 +95,7 @@
                             <div>
                                 <span class="text-xs text-gray-500">{{ $group['label'] }}</span>
                                 @foreach($group['items'] as $item)
-                                    <a href="{{ $item['url'] }}" class="text-emerald-700 hover:underline">{{ $item['name'] }}</a>@if(! $loop->last)、@endif
+                                    <x-department-link :department="$item['department']" :href="$item['url']" class="text-emerald-700 hover:underline">{{ $item['name'] }}</x-department-link>@if(! $loop->last)、@endif
                                 @endforeach
                             </div>
                         @empty

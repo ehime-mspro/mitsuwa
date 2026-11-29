@@ -39,7 +39,7 @@ class DeletionBlockers
      * PJ 配下の全区画をまとめて見るときは forProject() を使う（forProject() は本メソッドを呼ばない）。
      *
      * @param  array<int>  $lotIds
-     * @return array<int, array{label: string, items: array<int, array{name: string, url: string}>}>
+     * @return array<int, array{label: string, items: array<int, array{name: string, url: string, department: string}>}>
      */
     public static function forLotIds(array $lotIds): array
     {
@@ -57,7 +57,7 @@ class DeletionBlockers
      * 区画数によらずバルククエリ 3 本だけで全区画分を組む（ループ内で forLotIds() を呼ぶと N+1）。
      *
      * @param  array<int>  $lotIds
-     * @return array<int, array<int, array{label: string, items: array<int, array{name: string, url: string}>}>> 区画 id => ブロッカー配列（空配列 = 削除可能）
+     * @return array<int, array<int, array{label: string, items: array<int, array{name: string, url: string, department: string}>}>> 区画 id => ブロッカー配列（空配列 = 削除可能）
      */
     public static function forEachLotId(array $lotIds): array
     {
@@ -89,7 +89,7 @@ class DeletionBlockers
      * （見積りの注文住宅も区画を指しているので、消すと指している側が壊れる。外部キーは ON DELETE RESTRICT）。
      *
      * @param  array<int>  $lotIds
-     * @return array<int, array{label: string, items: array<int, array{name: string, url: string}>}>
+     * @return array<int, array{label: string, items: array<int, array{name: string, url: string, department: string}>}>
      */
     public static function forProcurementLotIds(array $lotIds): array
     {
@@ -107,7 +107,7 @@ class DeletionBlockers
      * 区画数によらずバルククエリ 3 本だけで全区画分を組む。
      *
      * @param  array<int>  $lotIds
-     * @return array<int, array<int, array{label: string, items: array<int, array{name: string, url: string}>}>> 区画 id => ブロッカー配列（空配列 = 削除可能）
+     * @return array<int, array<int, array{label: string, items: array<int, array{name: string, url: string, department: string}>}>> 区画 id => ブロッカー配列（空配列 = 削除可能）
      */
     public static function forEachProcurementLotId(array $lotIds): array
     {
@@ -135,7 +135,7 @@ class DeletionBlockers
     /**
      * 指定した仕入れ案件を参照しているデータ。
      *
-     * @return array<int, array{label: string, items: array<int, array{name: string, url: string}>}>
+     * @return array<int, array{label: string, items: array<int, array{name: string, url: string, department: string}>}>
      */
     public static function forProcurementId(int $procurementId): array
     {
@@ -155,7 +155,7 @@ class DeletionBlockers
      *    （後から unique('id') を書き忘れる余地を作らないため）。
      *    この OR クエリは lotScopedContracts() では表せない形なので、契約だけはここで自前に組む。
      *
-     * @return array<int, array{label: string, items: array<int, array{name: string, url: string}>}>
+     * @return array<int, array{label: string, items: array<int, array{name: string, url: string, department: string}>}>
      */
     public static function forProject(ReProject $project): array
     {
@@ -272,7 +272,7 @@ class DeletionBlockers
      * 項目の名前の形（契約「物件名（買主 様）」・建売物件「番号 名前」・注文住宅「番号 名前」）はここ 1 か所。
      * ProcurementLotClaims::takerLabel()（区画が取られているときの文）も同じ形を使うため public。
      *
-     * @return array<int, array{label: string, items: array<int, array{name: string, url: string}>}>
+     * @return array<int, array{label: string, items: array<int, array{name: string, url: string, department: string}>}>
      */
     public static function assemble(Collection $contracts, Collection $properties, Collection $orders): array
     {
@@ -295,6 +295,7 @@ class DeletionBlockers
                         ? $c->property_name . '（' . $c->buyer_display_name . ' 様）'
                         : $c->property_name,
                     'url'  => route('realestate.contracts.show', $c),
+                    'department' => 'realestate',
                 ])->values()->all(),
             ];
         }
@@ -305,6 +306,7 @@ class DeletionBlockers
                 'items' => $properties->map(fn (HsProperty $p) => [
                     'name' => $p->property_code . ' ' . $p->property_name,
                     'url'  => route('housing.properties.show', $p),
+                    'department' => 'housing',
                 ])->values()->all(),
             ];
         }
@@ -315,6 +317,7 @@ class DeletionBlockers
                 'items' => $orders->map(fn (HsCustomOrder $o) => [
                     'name' => $o->order_code . ' ' . $o->order_name,
                     'url'  => route('housing.custom-orders.show', $o),
+                    'department' => 'housing',
                 ])->values()->all(),
             ];
         }

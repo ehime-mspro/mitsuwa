@@ -15,7 +15,7 @@
                 <div class="text-xs font-semibold text-amber-800 mb-1">{{ $blocker['label'] }} {{ count($blocker['items']) }} 件</div>
                 @foreach($blocker['items'] as $item)
                     <div class="text-sm text-amber-900 mb-0.5">
-                        ・<a href="{{ $item['url'] }}" class="font-medium text-emerald-700 hover:text-emerald-800">{{ $item['name'] }}</a>
+                        ・<x-department-link :department="$item['department']" :href="$item['url']" class="font-medium text-emerald-700 hover:text-emerald-800">{{ $item['name'] }}</x-department-link>
                     </div>
                 @endforeach
             </div>
