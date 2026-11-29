@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Support\Approval\LaunchState;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * 描いた画面のリンク・フォームの送り先を、その画面を見ている人でルートの門に当てる
@@ -121,12 +123,13 @@ trait ChecksVisibleTargets
         $this->addToAssertionCount(1);
         $departments = $user->departments()->pluck('code')->sort()->values()->implode(',');
         foreach ($this->visibleTargets($html) as $target) {
-            if ($target['route'] === null) {
-                continue;
-            }
             $route = $this->visibleMatch($target['path'], $target['method']);
             if ($route === null) {
-                continue;
+                $this->fail(sprintf(
+                    '「%s %s」はこのアプリのどのルートにも当たらない（ルートが無いか、方式が合わない）のに出ている',
+                    $target['method'],
+                    $target['path'],
+                ));
             }
             $refusals = $this->refusalsFor($route, $user);
             if ($refusals !== []) {
@@ -206,7 +209,7 @@ trait ChecksVisibleTargets
     {
         try {
             return $this->app['router']->getRoutes()->match(Request::create($path, $method));
-        } catch (\Throwable) {
+        } catch (NotFoundHttpException|MethodNotAllowedHttpException) {
             return null;
         }
     }

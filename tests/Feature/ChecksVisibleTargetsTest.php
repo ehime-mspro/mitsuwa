@@ -88,6 +88,41 @@ class ChecksVisibleTargetsTest extends TestCase
         }
     }
 
+    public function test_a_link_without_any_route_is_reported(): void
+    {
+        $executive = $this->userWith(UserRole::Executive);
+
+        try {
+            $this->assertEveryTargetOpensFor('<a href="/admin/settings">設定</a>', $executive);
+            $this->fail('ルートの無い送り先が報告されなかった');
+        } catch (AssertionFailedError $e) {
+            $this->assertStringContainsString('GET /admin/settings', $e->getMessage());
+            $this->assertStringContainsString('ルートが無い', $e->getMessage());
+        }
+    }
+
+    public function test_a_get_link_to_a_post_only_route_is_reported(): void
+    {
+        $executive = $this->userWith(UserRole::Executive);
+        $html = '<a href="' . route('logout') . '">ログアウト</a>';
+
+        try {
+            $this->assertEveryTargetOpensFor($html, $executive);
+            $this->fail('方式の合わない送り先が報告されなかった');
+        } catch (AssertionFailedError $e) {
+            $this->assertStringContainsString('GET /logout', $e->getMessage());
+            $this->assertStringContainsString('ルートが無い', $e->getMessage());
+        }
+    }
+
+    public function test_a_post_form_to_a_post_route_passes(): void
+    {
+        $user = $this->userWith(UserRole::Staff, 'housing');
+        $html = '<form method="POST" action="' . route('logout') . '"></form>';
+
+        $this->assertEveryTargetOpensFor($html, $user);
+    }
+
     public function test_script_urls_are_not_targets(): void
     {
         $html = '<script>var u = "' . route('housing.properties.create') . '";</script>';
