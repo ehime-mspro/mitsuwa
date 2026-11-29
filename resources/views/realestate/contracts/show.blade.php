@@ -315,7 +315,7 @@
     </div>
 
     {{-- 成約モーダル --}}
-    @if($contract->contract_type->isBrokerage() && $contract->status === \App\Enums\ReContractStatus::Listing)
+    @if(auth()->user()->role->isManagerOrAbove() && $contract->contract_type->isBrokerage() && $contract->status === \App\Enums\ReContractStatus::Listing)
         <div x-show="showCloseModal" style="display: none;" class="fixed inset-0 z-50 flex items-center justify-center">
             <div class="fixed inset-0 bg-black/50" @click="showCloseModal = false"></div>
             <div class="modal-box" style="position: relative; z-index: 10;">
