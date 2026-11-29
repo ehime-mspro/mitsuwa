@@ -68,9 +68,9 @@
                 @if($p->land_source_type === \App\Enums\HousingLandSourceType::ProjectLot && $p->projectLot)
                     <input type="hidden" name="re_project_lot_id" value="{{ $p->re_project_lot_id }}">
                     <div class="text-sm">
-                        <a href="{{ route('realestate.projects.show', $p->projectLot->project) }}" target="_blank" class="font-semibold text-emerald-600 hover:underline">
+                        <x-department-link department="realestate" :href="route('realestate.projects.show', $p->projectLot->project)" target="_blank" class="font-semibold text-emerald-600 hover:underline">
                             {{ $p->projectLot->project->project_code }} {{ $p->projectLot->project->project_name }}
-                        </a>
+                        </x-department-link>
                         <span class="text-gray-600 ml-2">&gt; {{ $p->projectLot->lot_number }}号地（{{ $p->projectLot->area_sqm }}㎡）</span>
                     </div>
                 @elseif($p->land_source_type === \App\Enums\HousingLandSourceType::Procurement && $p->procurement)
@@ -78,9 +78,9 @@
                     {{-- 土地の区画も読み取り専用（決めたこと 2）。区画の無い建売（#21 の形）は空で送る＝今のまま保存する --}}
                     <input type="hidden" name="re_procurement_lot_id" value="{{ $p->re_procurement_lot_id }}">
                     <div class="text-sm">
-                        <a href="{{ route('realestate.procurements.show', $p->procurement) }}" target="_blank" class="font-semibold text-emerald-600 hover:underline">
+                        <x-department-link department="realestate" :href="route('realestate.procurements.show', $p->procurement)" target="_blank" class="font-semibold text-emerald-600 hover:underline">
                             {{ $p->procurement->procurement_code }} {{ $p->procurement->property_name }}
-                        </a>
+                        </x-department-link>
                         <span class="text-gray-600 ml-2">（{{ $p->procurement->address }}）</span>
                     </div>
                     @if($p->procurementLot)

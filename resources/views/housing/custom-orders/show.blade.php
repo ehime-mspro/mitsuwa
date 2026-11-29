@@ -71,9 +71,9 @@
             <div style="background: #f9fafb; padding: 10px 14px; font-size: 13px; color: #4b5563; font-weight: 500; border-bottom: 1px solid #e5e7eb; border-right: 1px solid #e5e7eb;">紐づけ先</div>
             <div style="padding: 10px 14px; font-size: 14px; border-bottom: 1px solid #e5e7eb;">
                 @if($o->land_source_type === \App\Enums\HousingLandSourceType::ProjectLot && $o->projectLot)
-                    <a href="{{ route('realestate.projects.show', $o->projectLot->project_id) }}" style="color: #1d4ed8; text-decoration: underline;">{{ $o->getLandSourceDisplay() }}</a>
+                    <x-department-link department="realestate" :href="route('realestate.projects.show', $o->projectLot->project_id)" style="color: #1d4ed8; text-decoration: underline;">{{ $o->getLandSourceDisplay() }}</x-department-link>
                 @elseif($o->land_source_type === \App\Enums\HousingLandSourceType::Procurement && $o->procurement)
-                    <a href="{{ route('realestate.procurements.show', $o->procurement) }}" style="color: #1d4ed8; text-decoration: underline;">{{ $o->getLandSourceDisplay() }}</a>
+                    <x-department-link department="realestate" :href="route('realestate.procurements.show', $o->procurement)" style="color: #1d4ed8; text-decoration: underline;">{{ $o->getLandSourceDisplay() }}</x-department-link>
                     {{-- 注文住宅の区画（土地のほかの区画は出さない。区画の無い注文住宅は出さない） --}}
                     @if($o->procurementLot)
                         <div style="font-size: 13px; color: #4b5563; margin-top: 3px;">区画 {{ $o->procurementLot->lot_number }}号地 {{ $o->procurementLot->areaLabel() }}</div>

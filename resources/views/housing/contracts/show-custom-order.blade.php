@@ -168,20 +168,20 @@
                     @if($hsCustomOrder->isCustomerLand())
                         お客様所有土地
                     @elseif($hsCustomOrder->projectLot && $hsCustomOrder->projectLot->project)
-                        <a href="{{ route('realestate.projects.show', $hsCustomOrder->projectLot->project) }}" style="color: #059669; text-decoration: none;">
+                        <x-department-link department="realestate" :href="route('realestate.projects.show', $hsCustomOrder->projectLot->project)" style="color: #059669; text-decoration: none;">
                             {{ $hsCustomOrder->projectLot->project->project_name }}
                             @if($hsCustomOrder->projectLot->lot_number)
                                 {{ $hsCustomOrder->projectLot->lot_number }}号地
                             @endif
-                        </a>
+                        </x-department-link>
                     @elseif($hsCustomOrder->procurement)
-                        <a href="{{ route('realestate.procurements.show', $hsCustomOrder->procurement) }}" style="color: #059669; text-decoration: none;">
+                        <x-department-link department="realestate" :href="route('realestate.procurements.show', $hsCustomOrder->procurement)" style="color: #059669; text-decoration: none;">
                             {{ $hsCustomOrder->procurement->property_name }}
                             {{-- 注文住宅の区画（分譲地区画と同じ形。区画の無い注文住宅は出さない） --}}
                             @if($hsCustomOrder->procurementLot)
                                 {{ $hsCustomOrder->procurementLot->lot_number }}号地
                             @endif
-                        </a>
+                        </x-department-link>
                     @else
                         —
                     @endif

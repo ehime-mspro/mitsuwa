@@ -81,16 +81,16 @@
                 <div class="text-sm text-gray-700">{{ $o->land_source_type?->label() ?? '—' }}</div>
                 @if($o->land_source_type === \App\Enums\HousingLandSourceType::ProjectLot && $o->projectLot?->project)
                     <div class="text-sm mt-1">
-                        <a href="{{ route('realestate.projects.show', $o->projectLot->project) }}" target="_blank" class="font-semibold text-emerald-600 hover:underline">
+                        <x-department-link department="realestate" :href="route('realestate.projects.show', $o->projectLot->project)" target="_blank" class="font-semibold text-emerald-600 hover:underline">
                             {{ $o->projectLot->project->project_code }} {{ $o->projectLot->project->project_name }}
-                        </a>
+                        </x-department-link>
                         <span class="text-gray-600 ml-2">&gt; {{ $o->projectLot->lot_number }}号地（{{ $o->projectLot->area_sqm }}㎡）</span>
                     </div>
                 @elseif($o->land_source_type === \App\Enums\HousingLandSourceType::Procurement && $o->procurement)
                     <div class="text-sm mt-1">
-                        <a href="{{ route('realestate.procurements.show', $o->procurement) }}" target="_blank" class="font-semibold text-emerald-600 hover:underline">
+                        <x-department-link department="realestate" :href="route('realestate.procurements.show', $o->procurement)" target="_blank" class="font-semibold text-emerald-600 hover:underline">
                             {{ $o->procurement->procurement_code }} {{ $o->procurement->property_name }}
-                        </a>
+                        </x-department-link>
                         <span class="text-gray-600 ml-2">（{{ $o->procurement->address }}）</span>
                     </div>
                     @if($o->procurementLot)

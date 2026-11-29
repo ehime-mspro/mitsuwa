@@ -68,9 +68,9 @@
                 @php $sourceDisplay = $property->getLandSourceDisplay(); @endphp
                 @if($sourceDisplay)
                     @if($property->land_source_type === \App\Enums\HousingLandSourceType::ProjectLot && $property->projectLot)
-                        <a href="{{ route('realestate.projects.show', $property->projectLot->project_id) }}" style="color: #1d4ed8; text-decoration: underline;">{{ $sourceDisplay }}</a>
+                        <x-department-link department="realestate" :href="route('realestate.projects.show', $property->projectLot->project_id)" style="color: #1d4ed8; text-decoration: underline;">{{ $sourceDisplay }}</x-department-link>
                     @elseif($property->land_source_type === \App\Enums\HousingLandSourceType::Procurement && $property->procurement)
-                        <a href="{{ route('realestate.procurements.show', $property->procurement) }}" style="color: #1d4ed8; text-decoration: underline;">{{ $sourceDisplay }}</a>
+                        <x-department-link department="realestate" :href="route('realestate.procurements.show', $property->procurement)" style="color: #1d4ed8; text-decoration: underline;">{{ $sourceDisplay }}</x-department-link>
                         {{-- 建売の区画（土地のほかの区画ではない。区画の無い建売＝#21 の形は出さない） --}}
                         @if($property->procurementLot)
                             <div style="font-size: 13px; color: #4b5563; margin-top: 3px;">区画 {{ $property->procurementLot->lot_number }}号地 {{ $property->procurementLot->areaLabel() }}</div>

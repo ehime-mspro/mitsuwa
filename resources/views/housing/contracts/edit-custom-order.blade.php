@@ -332,14 +332,18 @@
     $contractDateValue = old('contract_date', $hsCustomOrder->contract_date?->format('Y-m-d') ?? '');
 
     // 紐付け先のURLマップ（@json() に集約計算を入れず、ここで純粋な配列を構築）
+    // 不動産に入れない人（住宅事業だけの人）には空にする（行き先が 403 になる。JS は空なら「→ …を開く」を出さない）
+    $canOpenRealEstate = auth()->user()->canAccessDepartment('realestate');
     $procurementUrls = [];
-    foreach ($procurements as $p) {
-        $procurementUrls[$p->id] = route('realestate.procurements.show', $p);
-    }
     $projectLotUrls = [];
-    foreach ($projectLots as $lot) {
-        $project = $lot->project;
-        $projectLotUrls[$lot->id] = $project ? route('realestate.projects.show', $project) : '#';
+    if ($canOpenRealEstate) {
+        foreach ($procurements as $p) {
+            $procurementUrls[$p->id] = route('realestate.procurements.show', $p);
+        }
+        foreach ($projectLots as $lot) {
+            $project = $lot->project;
+            $projectLotUrls[$lot->id] = $project ? route('realestate.projects.show', $project) : '#';
+        }
     }
 @endphp
 
@@ -435,7 +439,7 @@
                         <label class="field-label">分譲地区画（変更不可）</label>
                         @if($hsCustomOrder->projectLot)
                             <p class="text-sm text-gray-700">{{ ($hsCustomOrder->projectLot->project ? $hsCustomOrder->projectLot->project->project_code . ' ' . $hsCustomOrder->projectLot->project->project_name . ' > ' : '') . $hsCustomOrder->projectLot->lot_number . '号地' }}</p>
-                            @if($hsCustomOrder->projectLot->project)
+                            @if($hsCustomOrder->projectLot->project && $canOpenRealEstate)
                                 <a class="hc-land-link" href="{{ route('realestate.projects.show', $hsCustomOrder->projectLot->project) }}" target="_blank" rel="noopener">→ 分譲地を開く</a>
                             @endif
                         @else
@@ -454,7 +458,9 @@
                             @if($hsCustomOrder->procurementLot)
                                 <p class="text-sm text-gray-600 wrap-anywhere">区画 {{ $hsCustomOrder->procurementLot->summaryLabel() }}</p>
                             @endif
-                            <a class="hc-land-link" href="{{ route('realestate.procurements.show', $hsCustomOrder->procurement) }}" target="_blank" rel="noopener">→ 仕入れ案件を開く</a>
+                            @if($canOpenRealEstate)
+                                <a class="hc-land-link" href="{{ route('realestate.procurements.show', $hsCustomOrder->procurement) }}" target="_blank" rel="noopener">→ 仕入れ案件を開く</a>
+                            @endif
                         @else
                             <p class="text-sm text-gray-500">—</p>
                         @endif
