@@ -3,6 +3,7 @@
 namespace Tests\Feature\Housing\Screens;
 
 use App\Enums\UserRole;
+use App\Models\BuyerSurvey;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ChecksVisibleTargets;
 
@@ -81,5 +82,28 @@ class VisibleTargetsTest extends HousingScreenTestCase
         $html = $this->actingAs($manager)->get(route('housing.contracts.select-building-property'))->assertOk()->getContent();
         $this->assertEveryTargetOpensFor($html, $manager);
         $this->assertTargetShown($html, 'GET', $createUrl);
+    }
+
+    /** アンケートの削除は role:executive。管理者には削除のボタンを出さない（共用の画面を住宅事業の URL で開く） */
+    #[DataProvider('surveyEditRoles')]
+    public function test_survey_edit_shows_delete_only_to_executives(UserRole $role, bool $sees): void
+    {
+        $buyer = $this->buyer();
+        $survey = BuyerSurvey::create(['buyer_id' => $buyer->id, 'department' => 'housing', 'survey_date' => '2026-10-01']);
+        $this->member(UserRole::Staff); // 種を流す（userWith() の前に 1 回）
+        $user = $this->userWith($role, 'housing');
+        $html = $this->actingAs($user)->get(route('housing.customers.surveys.edit', [$buyer, $survey]))->assertOk()->getContent();
+
+        $this->assertEveryTargetOpensFor($html, $user);
+        $destroy = route('housing.customers.surveys.destroy', [$buyer, $survey]);
+        $sees
+            ? $this->assertTargetShown($html, 'DELETE', $destroy)
+            : $this->assertTargetNotShown($html, 'DELETE', $destroy);
+    }
+
+    /** @return array<string, array{UserRole, bool}> */
+    public static function surveyEditRoles(): array
+    {
+        return ['経営層' => [UserRole::Executive, true], '管理者' => [UserRole::Manager, false]];
     }
 }

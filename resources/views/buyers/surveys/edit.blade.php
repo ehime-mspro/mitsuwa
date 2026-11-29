@@ -9,11 +9,13 @@
 
 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px;">
     <h1 style="font-size: 20px; font-weight: 700; margin: 0;">アンケート編集</h1>
-    <form method="POST" action="{{ route("{$department}.customers.surveys.destroy", [$buyer, $survey]) }}" onsubmit="return confirm('このアンケートを削除しますか？');" style="display: inline;">
-        @csrf
-        @method('DELETE')
-        <button type="submit" style="display: inline-block; padding: 6px 16px; font-size: 13px; font-weight: 600; color: #dc2626; border: 1px solid #dc2626; border-radius: 4px; cursor: pointer; background: #fff;">削除</button>
-    </form>
+    @if(auth()->user()->isExecutive())
+        <form method="POST" action="{{ route("{$department}.customers.surveys.destroy", [$buyer, $survey]) }}" onsubmit="return confirm('このアンケートを削除しますか？');" style="display: inline;">
+            @csrf
+            @method('DELETE')
+            <button type="submit" style="display: inline-block; padding: 6px 16px; font-size: 13px; font-weight: 600; color: #dc2626; border: 1px solid #dc2626; border-radius: 4px; cursor: pointer; background: #fff;">削除</button>
+        </form>
+    @endif
 </div>
 
 @if($errors->any())
