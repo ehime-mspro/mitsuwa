@@ -492,6 +492,78 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
     }
 
     // ============================================================
+    // 番号の書き方で「1 区画 1 件」・区画が必須をすり抜けない（integer の規則が通す値はどれも同じに読む）
+    // ============================================================
+
+    /** 区画 1 が契約に取られた土地と、区画 2 を選んだ登録画面のフォーム */
+    private function formOnFirstTaken(): array
+    {
+        [$land, $first, $second] = $this->twoLotLand();
+        $this->contractOn($land, $first);
+        $form = $this->completed($this->createForm($this->htmlOf($this->createUrl()), $land, $this->chooseLot($second)), '佐藤');
+        $this->assertSame((string) $second->id, $form['fields']['procurement_lot_id']);
+
+        return [$form, $first];
+    }
+
+    public function test_a_plus_signed_lot_id_cannot_bypass_the_claim_check(): void
+    {
+        [$form, $first] = $this->formOnFirstTaken();
+
+        $html = $this->landed($this->submit($this->fill($form, ['procurement_lot_id' => '+' . $first->id]), $this->createUrl()));
+
+        $this->assertErrorItem($html, 'この区画（1号地）は契約「勝山の土地（山田 太郎 様）」に紐づいています。ほかの区画を選んでください。');
+        $this->assertSame(1, ReContract::count(), '取られた区画に 2 件目の契約が保存された');
+    }
+
+    /** @return array<string, array{0: string}> 手で組んだ JSON の本文が送る、文字でない区画の番号（integer の規則・exists は通す） */
+    public static function typedLotIds(): array
+    {
+        return ['float（1.0）' => ['1.0'], 'true' => ['true']];
+    }
+
+    #[DataProvider('typedLotIds')]
+    public function test_a_typed_lot_id_of_a_json_body_cannot_bypass_the_claim_check(string $json): void
+    {
+        [$form, $first] = $this->formOnFirstTaken();
+        $this->assertSame(1, (int) $first->id, '前提: 取られた区画は id 1（1.0・true は 1 と読まれる）');
+
+        // PHP の json_encode は文字を "1" と書くので、本文は文字で組む
+        $body = str_replace('"procurement_lot_id":"' . $form['fields']['procurement_lot_id'] . '"', '"procurement_lot_id":' . $json, json_encode($form['fields']));
+        $this->assertStringContainsString('"procurement_lot_id":' . $json, $body);
+        $response = $this->actingAs($this->user)->call('POST', $form['action'], [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body);
+
+        $response->assertStatus(422);
+        $this->assertSame('この区画（1号地）は契約「勝山の土地（山田 太郎 様）」に紐づいています。ほかの区画を選んでください。', $response->json('errors.procurement_lot_id.0'));
+        $this->assertSame(1, ReContract::count(), '取られた区画に 2 件目の契約が保存された');
+    }
+
+    public function test_a_plus_signed_land_id_still_needs_a_lot(): void
+    {
+        [$land] = $this->twoLotLand();
+        $url = $this->createUrl();
+        $form = $this->completed($this->createForm($this->htmlOf($url), $land));
+        $this->assertSame('', $form['fields']['procurement_lot_id']);
+
+        $html = $this->landed($this->submit($this->fill($form, ['procurement_id' => '+' . $land->id]), $url));
+
+        $this->assertErrorItem($html, '区画を選んでください。');
+        $this->assertSame(0, ReContract::count(), '区画のある土地に区画の無い契約が保存された');
+    }
+
+    public function test_a_non_integer_land_id_is_refused(): void
+    {
+        [$land] = $this->twoLotLand();
+        $url = $this->createUrl();
+        $form = $this->completed($this->createForm($this->htmlOf($url), $land));
+
+        $html = $this->landed($this->submit($this->fill($form, ['procurement_id' => $land->id . '.0']), $url));
+
+        $this->assertErrorItem($html, '仕入れ案件は整数で入力してください。');
+        $this->assertSame(0, ReContract::count(), '区画のある土地に区画の無い契約が保存された');
+    }
+
+    // ============================================================
     // ステータス（設計書 §5.4）
     // ============================================================
 

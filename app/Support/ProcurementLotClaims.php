@@ -100,13 +100,14 @@ final class ProcurementLotClaims
     }
 
     /**
-     * その仕入れ案件を選んだら区画が要るか（数字の id で、その案件に区画があるとき）。
+     * その仕入れ案件を選んだら区画が要るか（整数として読める id で、その案件に区画があるとき。番号は入力チェックの
+     * 'integer' と同じに読む＝「+9」も 9。IntegerRuleId。docs/RULES.md Bug #154）。
      * ただし $current の保存済みの仕入れ案件が同じで、保存済みの区画が空なら要らない
      * （#21 の形: 区画の無い土地で作ったレコードを、区画を足したあとも何も変えずに保存できるように。Bug #130）。
      */
     public static function requiresLot(mixed $procurementId, ReContract|HsProperty|HsCustomOrder|null $current): bool
     {
-        $id = self::digits($procurementId);
+        $id = IntegerRuleId::read($procurementId);
         if ($id === null || ! ReProcurementLot::where('procurement_id', $id)->exists()) {
             return false;
         }
@@ -124,11 +125,12 @@ final class ProcurementLotClaims
      * 区画を選んで保存するときの断り（TAKEN の文）。断らなければ null。
      * 区画がほかに取られていて、かつ「新しく選んだ・変えた」か $selfTakes（今の区画のまま、この保存で区画を取る＝
      * 見積りの注文住宅が「契約」へ進む など）のとき断る。今持っている区画をそのまま保存するだけなら断らない（Bug #130）。
-     * 数字でない・無い区画は断らない（入力チェックが断る）。
+     * 整数として読めない・無い区画は断らない（入力チェックが断る）。番号は入力チェックの 'integer' と同じに読む
+     * （「+1」・JSON の 1.0・true も区画 1。数字だけの文字でしか読まないと、入力チェックを通った値がすり抜ける。IntegerRuleId。Bug #154）。
      */
     public static function refusal(mixed $lotId, ReContract|HsProperty|HsCustomOrder|null $current, bool $selfTakes): ?string
     {
-        $id = self::digits($lotId);
+        $id = IntegerRuleId::read($lotId);
         $lot = $id === null ? null : ReProcurementLot::find($id);
         if ($lot === null) {
             return null;

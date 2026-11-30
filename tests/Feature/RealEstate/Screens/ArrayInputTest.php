@@ -38,7 +38,8 @@ class ArrayInputTest extends RealEstateScreenTestCase
 
         $html = $this->tamper(route('realestate.contracts.create'), route('realestate.contracts.store'), $values);
 
-        $this->assertErrorItem($html, '仕入れ案件' . self::SHAPE);
+        // 型の規則（integer）がある欄は、その文で断る（Bug #121。仕入れ案件の番号に integer を足した＝Bug #154）
+        $this->assertErrorItem($html, '仕入れ案件は整数で入力してください。');
         $this->assertSame(0, ReContract::count());
     }
 

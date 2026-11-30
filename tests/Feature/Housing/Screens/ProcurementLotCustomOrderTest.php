@@ -262,6 +262,44 @@ class ProcurementLotCustomOrderTest extends HousingScreenTestCase
         $this->assertSame(0, HsCustomOrder::count());
     }
 
+    /** 番号の書き方で「1 区画 1 件」・区画が必須をすり抜けない（integer の規則が通す「+1」も同じ区画・土地と読む） */
+    public function test_plus_signed_ids_cannot_bypass_the_lot_checks(): void
+    {
+        [$land, $first, $second] = $this->twoLotLand();
+        $this->takeByContract($land, $first);
+        $url = $this->createUrl();
+        $form = $this->fill($this->createForm($this->htmlOf($url), $land, $this->buyer('佐藤', '花子'), $this->chooseLot($second)), ['order_name' => '佐藤邸 新築工事']);
+
+        $html = $this->landed($this->submit($this->fill($form, ['re_procurement_lot_id' => '+' . $first->id]), $url));
+        $this->assertErrorItem($html, self::TAKEN_BY_CONTRACT);
+        $this->assertSame(0, HsCustomOrder::count(), '取られた区画を選んだ注文住宅が保存された');
+
+        $this->flushSession();
+        $html = $this->landed($this->submit($this->fill($form, ['re_procurement_id' => '+' . $land->id, 're_procurement_lot_id' => '']), $url));
+        $this->assertErrorItem($html, '区画を選んでください。');
+        $this->assertSame(0, HsCustomOrder::count(), '区画のある土地に区画の無い注文住宅が保存された');
+
+        // 「9.0」は exists（DB が数として比べる）を通るのに、区画の確かめ（requiresLot()）は読めない → integer で断る（Bug #154）
+        $this->flushSession();
+        $html = $this->landed($this->submit($this->fill($form, ['re_procurement_id' => $land->id . '.0', 're_procurement_lot_id' => '']), $url));
+        $this->assertErrorItem($html, '仕入れ案件は整数で入力してください。');
+        $this->assertSame(0, HsCustomOrder::count(), '「.0」付きの番号で区画のある土地に区画の無い注文住宅が保存された');
+    }
+
+    public function test_the_contract_edit_refuses_a_plus_signed_taken_lot(): void
+    {
+        [$land, $first, $second] = $this->twoLotLand();
+        $order = $this->orderForContractEdit($land, $second, ['status' => 'estimation']);
+        $this->takeByContract($land, $first);
+        $url = route('housing.contracts.edit-custom-order', $order);
+        $form = $this->contractEditForm($order, $this->htmlOf($url));
+
+        $html = $this->landed($this->submit($this->fill($form, ['re_procurement_lot_id' => '+' . $first->id]), $url));
+
+        $this->assertErrorItem($html, self::TAKEN_BY_CONTRACT);
+        $this->assertSame($second->id, $order->fresh()->re_procurement_lot_id);
+    }
+
     /**
      * Ruling 8: 全区画がこの注文住宅には選べない土地は、仕入れ案件の選択肢に出さない（選んでも区画を選べず、保存で断られるだけなので）。
      * 見積りの注文住宅だけが付いた区画は取られていない。編集は今の仕入れ案件を残す。

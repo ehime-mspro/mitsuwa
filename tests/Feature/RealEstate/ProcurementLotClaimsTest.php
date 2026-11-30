@@ -233,6 +233,25 @@ class ProcurementLotClaimsTest extends RealEstateScreenTestCase
         $this->assertNull(ProcurementLotClaims::refusal($this->lots[3]->id, $this->estimate, false));
     }
 
+    /** 番号は入力チェックの 'integer' と同じに読む（通った値が確認をすり抜けないように。Bug #154） */
+    public function test_ids_are_read_like_the_integer_rule_does(): void
+    {
+        $id = $this->lots[1]->id;
+        $this->assertSame(1, (int) $id, '前提: 区画 1 は id 1（true は 1 と読まれる）');
+        foreach (['+ 付き' => '+' . $id, '前後の空白' => ' ' . $id . ' ', 'float' => (float) $id, 'true' => true] as $case => $value) {
+            $this->assertSame(self::TAKEN_BY_CONTRACT, ProcurementLotClaims::refusal($value, null, false), "{$case}の区画の番号で確認が飛ばされた");
+        }
+        // 「1.0」の文字・1.5 は integer の規則が断る（ここでは読まない）
+        $this->assertNull(ProcurementLotClaims::refusal($id . '.0', null, false));
+        $this->assertNull(ProcurementLotClaims::refusal($id + 0.5, null, false));
+
+        $landId = $this->land->id;
+        foreach (['+ 付き' => '+' . $landId, '前後の空白' => ' ' . $landId . ' ', 'float' => (float) $landId] as $case => $value) {
+            $this->assertTrue(ProcurementLotClaims::requiresLot($value, null), "{$case}の仕入れ案件の番号で区画が要らないとされた");
+        }
+        $this->assertFalse(ProcurementLotClaims::requiresLot($landId . '.0', null));
+    }
+
     public function test_taker_label_names_each_kind(): void
     {
         $this->assertSame('契約「勝山の土地（山田 太郎 様）」', ProcurementLotClaims::takerLabel($this->lots[1]->id));

@@ -14,6 +14,7 @@ use App\Models\ReProjectLot;
 use App\Models\User;
 use App\Support\HousingLandCost;
 use App\Support\HousingProcurementLots;
+use App\Support\IntegerRuleId;
 use App\Support\JapanTime;
 use App\Support\ProcurementLotClaims;
 use App\Support\ProjectLotClaims;
@@ -360,10 +361,10 @@ class HsContractListController extends Controller
         if ($landLocked && ($kept = $hsCustomOrder->lotKeptFor($request->all())) !== null) {
             $request->merge(['re_procurement_lot_id' => $kept]);
         }
-        // 土地の区画（設計書 §5.3）。土地元が仕入れ案件のときだけ見る。⚠ 入力チェックの前に読むので数字のときだけ使う（Bug #121）
+        // 土地の区画（設計書 §5.3）。土地元が仕入れ案件のときだけ見る。⚠ 入力チェックの前に読むので、整数として読める値のときだけ使う（入力チェックの 'integer' と同じ読み方。Bug #121・#154）
         $isProcurement = $request->input('land_source_type') === HousingLandSourceType::Procurement->value;
         $chosen = $request->input('re_procurement_id');
-        $chosenId = is_int($chosen) || (is_string($chosen) && $chosen !== '' && ctype_digit($chosen)) ? (int) $chosen : 0;
+        $chosenId = IntegerRuleId::read($chosen) ?? 0;
         $lotRequired = $isProcurement && ProcurementLotClaims::requiresLot($chosen, $hsCustomOrder);
         $validated = Validator::make($request->all(), [
             'customer_name'           => 'required|string|max:100',

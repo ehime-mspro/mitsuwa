@@ -15,6 +15,7 @@ use App\Models\ReProject;
 use App\Support\AttachmentDelivery;
 use App\Support\HousingLandCost;
 use App\Support\HousingProcurementLots;
+use App\Support\IntegerRuleId;
 use App\Support\JapanTime;
 use App\Support\ProcurementLotClaims;
 use App\Support\ProjectLotClaims;
@@ -424,10 +425,11 @@ class CustomOrderController extends Controller
         $sourceTypes = implode(',', array_column(HousingLandSourceType::cases(), 'value'));
 
         // 土地の区画（設計書 §5.3）。土地元が仕入れ案件のときだけ見る（ほかの種別では保存しない＝setLandSourceForeignKeys() が空にする）。
-        // ⚠ 入力チェックの前に読むので、数字の文字か整数のときだけ使う（配列などは 0＝区画の無い案件として扱い、入力チェックが断る。Bug #121）
+        // ⚠ 入力チェックの前に読むので、整数として読める値のときだけ使う（入力チェックの 'integer' と同じ読み方。配列などは 0＝区画の無い案件として扱い、
+        //   入力チェックが断る。Bug #121・#154）
         $isProcurement = $request->input('land_source_type') === HousingLandSourceType::Procurement->value;
         $chosen = $request->input('re_procurement_id');
-        $chosenId = is_int($chosen) || (is_string($chosen) && $chosen !== '' && ctype_digit($chosen)) ? (int) $chosen : 0;
+        $chosenId = IntegerRuleId::read($chosen) ?? 0;
         // この保存で区画を取る＝「契約」をまたいで進める（保存済みが「契約」以降なら、今の区画はもう持っている。
         // そのまま保存するだけなら断らない。Bug #130。土地はそのとき読み取り専用で、変えると refusesLandChange() が断る）
         $status = $request->input('status');
@@ -451,7 +453,7 @@ class CustomOrderController extends Controller
             'land_source_type'          => "nullable|in:{$sourceTypes}",
             // 土地の種別を選んだのに紐付け先が空の保存は断る（D1。画面の選択が壊れても空で保存されないように）
             're_project_lot_id'         => 'nullable|required_if:land_source_type,project_lot|integer|exists:re_project_lots,id',
-            're_procurement_id'         => 'nullable|required_if:land_source_type,procurement|exists:re_procurements,id',
+            're_procurement_id'         => 'nullable|required_if:land_source_type,procurement|integer|exists:re_procurements,id',
             // 区画は選んだ仕入れ案件の区画だけ（別の土地の区画・無い区画は断る。Review Focus 1）
             're_procurement_lot_id'     => $isProcurement
                 ? ['nullable', 'integer', Rule::requiredIf($lotRequired), Rule::exists('re_procurement_lots', 'id')->where('procurement_id', $chosenId)]

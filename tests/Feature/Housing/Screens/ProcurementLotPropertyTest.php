@@ -277,6 +277,37 @@ class ProcurementLotPropertyTest extends HousingScreenTestCase
         $this->assertSame(0, HsProperty::count());
     }
 
+    /** 番号の書き方で「1 区画 1 件」・区画が必須をすり抜けない（integer の規則が通す「+1」も同じ区画と読む） */
+    public function test_a_plus_signed_lot_id_cannot_bypass_the_claim_check(): void
+    {
+        [$land, $first, $second] = $this->twoLotLand();
+        $this->propertyOn($land, $first, ['property_code' => 'HS-001', 'property_name' => '先に建てた建売']);
+        $url = $this->createUrl();
+        $form = $this->fill($this->createForm($this->htmlOf($url), $land, $this->chooseLot($second)), ['property_name' => '後から来た建売']);
+
+        $html = $this->landed($this->submit($this->fill($form, ['re_procurement_lot_id' => '+' . $first->id]), $url));
+
+        $this->assertErrorItem($html, 'この区画（1号地）は建売物件「HS-001 先に建てた建売」に紐づいています。ほかの区画を選んでください。');
+        $this->assertSame(1, HsProperty::count(), '取られた区画に 2 件目の建売が保存された');
+    }
+
+    public function test_a_plus_signed_land_id_still_needs_a_lot(): void
+    {
+        [$land] = $this->twoLotLand();
+        $url = $this->createUrl();
+        $form = $this->fill($this->createForm($this->htmlOf($url), $land), ['property_name' => '勝山 建売']);
+
+        foreach ([
+            '+ 付きの番号' => ['+' . $land->id, '区画を選んでください。'],
+            '「.0」付きの番号' => [$land->id . '.0', '仕入れ案件は整数で入力してください。'],
+        ] as $case => [$value, $message]) {
+            $html = $this->landed($this->submit($this->fill($form, ['re_procurement_id' => $value]), $url));
+
+            $this->assertErrorItem($html, $message);
+            $this->assertSame(0, HsProperty::count(), "{$case}で区画のある土地に区画の無い建売ができた");
+        }
+    }
+
     /** 全区画がほかに取られた土地は、登録画面の仕入れ案件の選択肢に出さない（選んでも区画を選べず、保存で断られるだけなので） */
     public function test_a_land_whose_lots_are_all_taken_is_not_offered(): void
     {

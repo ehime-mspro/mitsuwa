@@ -15,6 +15,7 @@ use App\Models\ReProcurementLot;
 use App\Models\ReProject;
 use App\Models\ReProjectLot;
 use App\Models\User;
+use App\Support\IntegerRuleId;
 use App\Support\JapanTime;
 use App\Support\ProcurementLotClaims;
 use App\Support\ProjectLotClaims;
@@ -791,14 +792,15 @@ class ReContractController extends Controller
 
     /**
      * 区画の必須の文。保存済みの契約が選んだ土地と同じ土地の区画にもう紐づいていれば、その号地を知らせる（LOT_HELD）。
-     * それ以外は「区画を選んでください。」。⚠ 選んだ案件は入力チェックの前に読むので、数字のときだけ比べる（Bug #121）
+     * それ以外は「区画を選んでください。」。⚠ 選んだ案件は入力チェックの前に読むので、整数として読める値のときだけ比べる
+     * （入力チェックの 'integer' と同じ読み方。Bug #121・#154）
      */
     private function lotRequiredMessage(Request $request, ?ReContract $current): string
     {
         $chosen = $request->input('procurement_id');
         $heldLotId = $current?->getRawOriginal('procurement_lot_id');
-        $sameLand = (is_int($chosen) || (is_string($chosen) && $chosen !== '' && ctype_digit($chosen)))
-            && (int) $chosen === (int) $current?->getRawOriginal('procurement_id');
+        $chosenId = IntegerRuleId::read($chosen);
+        $sameLand = $chosenId !== null && $chosenId === (int) $current?->getRawOriginal('procurement_id');
         $held = $sameLand && $heldLotId !== null ? ReProcurementLot::find((int) $heldLotId) : null;
 
         return $held === null ? '区画を選んでください。' : strtr(self::LOT_HELD, [':number' => (string) $held->lot_number]);
@@ -826,16 +828,19 @@ class ReContractController extends Controller
 
         if ($contractType->isProcurement()) {
             // 区画の決まりは「選んだ仕入れ案件に区画があるか」で決める（契約種別では決めない。決めたこと 3）。
-            // ⚠ 入力チェックの前に読むので、数字の文字か整数のときだけ使う（配列などは 0＝区画の無い案件として扱い、入力チェックが断る。Bug #121）
+            // ⚠ 入力チェックの前に読むので、整数として読める値のときだけ使う（入力チェックの 'integer' と同じ読み方＝「+9」も 9。
+            //   配列などは 0＝区画の無い案件として扱い、入力チェックが断る。Bug #121・#154）
             $chosen = $request->input('procurement_id');
-            $chosenId = is_int($chosen) || (is_string($chosen) && $chosen !== '' && ctype_digit($chosen)) ? (int) $chosen : 0;
+            $chosenId = IntegerRuleId::read($chosen) ?? 0;
             $hasLots = $chosenId > 0 && ReProcurementLot::where('procurement_id', $chosenId)->exists();
 
             // 区画の無い案件: 同じ仕入れ案件に 2 件目の契約を作らせない（古い画面・二度押しの 2 回目。更新は自分の契約を除く。Bug #139）。
-            // 区画のある土地は、その代わりに「1 区画 1 件」で断る（下の after。設計書 §5.3）
-            $rules['procurement_id']  = $hasLots
-                ? ['required', 'exists:re_procurements,id']
-                : ['required', 'exists:re_procurements,id', Rule::unique('re_contracts', 'procurement_id')->ignore($current?->id)];
+            // 区画のある土地は、その代わりに「1 区画 1 件」で断る（下の after。設計書 §5.3）。
+            // integer は、区画の確かめ（requiresLot()）が読めない「9.0」を断るため（exists だけだと DB が数として比べて通す。Bug #154）。
+            // ⚠ 1 本の文字列で書く（整数の上限の走査 AmountLimitTest は文字列を 1 つずつ読むので integer と exists を同じ文字列に置く。
+            //   配列の要素は | で分けられないので、2 件目の断りも Rule::unique でなく文字列の unique:（更新は自分の契約を除く）で書く）
+            $rules['procurement_id']  = 'required|integer|exists:re_procurements,id'
+                . ($hasLots ? '' : '|unique:re_contracts,procurement_id' . ($current?->id !== null ? ',' . (int) $current->id : ''));
             // 区画は選んだ案件の区画だけ（exists の 3・4 番目＝procurement_id がその案件。別の土地の区画・無い区画は断る）。
             // 区画のある土地では必須（区画の無い保存済みの契約＝#21 の形は、同じ案件のままなら選ばずに保存できる。requiresLot()）。
             // ⚠ 整数の上限の走査（AmountLimitTest）は文字列の規則を 1 つずつ読むので、integer と exists を同じ文字列に置く
