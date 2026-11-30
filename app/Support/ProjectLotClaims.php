@@ -98,7 +98,8 @@ final class ProjectLotClaims
      * 区画を選んで保存するときの断り（TAKEN の文）。断らなければ null。
      * 区画がほかに取られていて、かつ「新しく選んだ・変えた」か $selfTakes（今の区画のまま、この保存で区画を取る＝
      * 見積りの注文住宅が「契約」へ進む など）のとき断る。今持っている区画をそのまま保存するだけなら断らない（Bug #130）。
-     * 数字でない・無い区画は断らない（入力チェックが断る）。
+     * 整数として読めない・無い区画は断らない（入力チェックが断る）。番号は入力チェックの 'integer' と同じに読む
+     * （「+3」と JSON の 3.0 は区画 3、true は区画 1。IntegerRuleId。docs/RULES.md Bug #153・#154）。
      */
     public static function refusal(mixed $lotId, ReContract|HsProperty|HsCustomOrder|null $current, bool $selfTakes): ?string
     {
