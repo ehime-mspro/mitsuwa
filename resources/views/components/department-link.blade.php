@@ -10,8 +10,4 @@
 @php
     $codes = array_values(array_filter(array_map('trim', explode(',', (string) $department)), fn ($c) => $c !== ''));
 @endphp
-@if(auth()->user()?->canAccessDepartment(...$codes))
-<a href="{{ $href }}" {{ $attributes }}>{{ $slot }}</a>
-@else
-<span>{{ $slot }}</span>
-@endif
+@if(auth()->user()?->canAccessDepartment(...$codes))<a href="{{ $href }}" {{ $attributes }}>{{ $slot }}</a>@else<span>{{ $slot }}</span>@endif

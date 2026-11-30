@@ -74,6 +74,18 @@ class DepartmentLinkTest extends TestCase
         $this->assertStringNotContainsString('target', $html);
     }
 
+    /**
+     * 部品は後ろに空白を出さない。並べるリンク（区画の「紐づいているもの」の「、」）の前に空白が入るため。
+     */
+    public function test_link_has_no_trailing_whitespace(): void
+    {
+        $this->actingAs($this->userIn(UserRole::Manager, 'housing', 'realestate'));
+        $this->assertMatchesRegularExpression('#</a>\z#', $this->render());
+
+        $this->actingAs($this->userIn(UserRole::Manager, 'housing'));
+        $this->assertMatchesRegularExpression('#</span>\z#', $this->render());
+    }
+
     public function test_link_accepts_a_comma_list(): void
     {
         $this->actingAs($this->userIn(UserRole::Manager, 'housing'));

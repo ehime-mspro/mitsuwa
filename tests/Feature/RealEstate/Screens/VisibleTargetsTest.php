@@ -95,6 +95,38 @@ class VisibleTargetsTest extends RealEstateScreenTestCase
         ];
     }
 
+    /** 同じ区画の見積りの注文住宅 2 件は「、」でつなぎ、リンクでも文字でも「、」の前に空白を入れない */
+    #[DataProvider('joinedOwnerUsers')]
+    public function test_lot_owners_are_joined_without_a_space(array $departments, string $tag): void
+    {
+        $procurement = $this->landProcurement();
+        $lot = $this->procurementLot($procurement);
+        foreach (['CO-001' => '大西邸', 'CO-002' => '石井邸'] as $code => $name) {
+            HsCustomOrder::create([
+                'order_code' => $code, 'order_name' => $name, 'status' => 'estimation', 'customer_name' => $name,
+                'land_source_type' => 'procurement', 're_procurement_id' => $procurement->id, 're_procurement_lot_id' => $lot->id,
+                'address' => '松山市', 'created_by' => $this->user->id,
+            ]);
+        }
+
+        $user = $this->userWith(UserRole::Manager, ...$departments);
+        $html = $this->actingAs($user)->get(route('realestate.procurements.show', $procurement))->assertOk()->getContent();
+
+        $this->assertSame(1, preg_match('#CO-00[12] (?:大西邸|石井邸)</(a|span)>(\s*)、#u', $html, $m), '「、」でつないだ所が見つからない');
+        $this->assertSame($tag, $m[1]);
+        $this->assertSame('', $m[2], '「、」の前に空白がある');
+        $this->assertSame(0, preg_match_all('#</(?:a|span)>\s+、#u', $html), '「、」の前に空白がある所がほかにもある');
+    }
+
+    /** @return array<string, array{list<string>, string}> */
+    public static function joinedOwnerUsers(): array
+    {
+        return [
+            '不動産と住宅事業の管理者（リンク）' => [['realestate', 'housing'], 'a'],
+            '不動産だけの管理者（文字）' => [['realestate'], 'span'],
+        ];
+    }
+
     public function test_project_blockers_link_to_housing_only_for_housing_members(): void
     {
         $project = $this->project();
