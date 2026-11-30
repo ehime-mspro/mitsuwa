@@ -502,3 +502,58 @@ Expected: すべて期待どおり（等価は理由を表に書く）。穴が�
 - [ ] **Step 3:** コミット（`docs: 分譲地の区画の「1 区画 1 件」を記録する`）
 - [ ] **Step 4:** 別の担当（いちばん強いモデル・読み取りだけ）に枝全体（`13.x..HEAD`）を点検してもらい、Critical・Important を直す
 - [ ] **Step 5:** 本番反映の手順を利用者に出して承認を待つ（DB 変更なし・新しいクラスあり）: 本番の読み取り（変わるファイルの md5・`laravel.log` が Nov 18 01:45 のまま・重なり 0 件）→ `ExitWorktree(keep)` → main repo で `git checkout 13.x && git merge --ff-only project-lot-claims` → main repo の cwd で `composer dump-autoload --no-dev --optimize` → `./deploy.sh` → 反映後の読み取り。各段は利用者の言葉で承認を取る（push は「push して」のときだけ）
+
+---
+
+## 実測記録 — Task 6
+
+### Step 1〜3（b94302a9）
+
+- 全件: **OK (5907 tests, 71742 assertions)**・4 分 03 秒・183.50 MB・警告なし（`.claude/plc/t.sh`）
+- コンパイル済みビュー: **329 本 / INVALID 0**
+- 土地のクラス: `git diff 13.x -- app/Support/ProcurementLotClaims.php app/Support/HousingProcurementLots.php` は空
+
+### Step 4: 変異テスト
+
+- 実行役: `.claude/route-coverage-tools/mutate/mutate_plc.py`（git の外。main repo の `mutate_rcb.py` を写して表を替えた）。流したテストは `tests/Feature/RealEstate` と `tests/Feature/Housing`（1264 本）
+- 作法（docs/RULES.md Bug #44）: 狙った 1 か所を exact 置換 1 回（置換前の文字がファイルにちょうど 1 回あることを確かめる）→ `git diff --stat` が非空 → テストを流す → 落ちたテストの組と理由を表の期待と突き合わせる → `git checkout --` で戻す → `git status --porcelain` が空。期待は流す前に書いた
+- 結果: `results-project-lot-claims.{json,txt}`（1 回目・31 通り・2689 秒）・`results-project-lot-claims.rerun-K4-K5.{json,txt}`（K4・K5 の当て直し）
+- 1 回目: 31 通りのうち 29 通りが期待どおり（MATCH）・2 通り（K4・K5）が DIFF。DIFF はどちらも、表に書いていない `LandCostAutoTest` の 4 本も落ちた（EXTRA）だけで、表の期待のテストはすべて期待の理由で落ちていた＝**期待の書き漏れ**。`LandCostAutoTest` は同じ分譲地の区画に建売と注文住宅を付けた食い違いのデータで画面を開くテストで、変異で今の区画が選択肢から外れる（K4）・今の区画のままの保存が断られる（K5）ので落ちる＝変異の効き方として正しい。期待に 4 本ずつ足して K4・K5 だけ当て直し、2 通りとも MATCH（K4 8 本・K5 12 本。流したあと `git status --porcelain` は空）
+- **穴（緑のまま通った変異）は 0・等価の変異は 0**。テストは足していない
+
+| id | 変異 | 落ちたテスト（本数） | 結果 |
+|---|---|---|---|
+| C0 | カナリア: `TAKEN` の文の「ほかの」を「別の」に | 断りの文を見るテスト 20 本（ProjectLotClaimsTest 5・契約の画面 5・注文住宅 7・建売 3） | MATCH |
+| K1 | 取るものから不動産の契約を外す（`whereRaw('1 = 0')`） | 10 本（ProjectLotClaimsTest 5・契約の API と登録画面の選択肢・注文住宅の「契約」へ進む断りと小窓・建売の登録の断り） | MATCH |
+| K2 | 注文住宅のステータスの絞りを外す（見積りも取る） | 14 本（ProjectLotClaimsTest 6・見積りどうしの共有・登録画面の選択肢・住宅事業の API） | MATCH |
+| K3 | `takers()` が `$except`（自分）を除かない | 2 本（ProjectLotClaimsTest の「自分を数えない」「名前の出し方」） | MATCH（※1） |
+| K4 | `excludedLotIds()` が今の区画を残さない | 8 本（ProjectLotClaimsTest・契約の編集画面・注文住宅の 2 本・LandCostAutoTest 4） | DIFF → 期待を直して MATCH |
+| K5 | `refusal()` の「変えた」をいつも真に | 12 本（ProjectLotClaimsTest 2・契約の編集画面・注文住宅 4・建売の編集・LandCostAutoTest 4） | DIFF → 期待を直して MATCH |
+| K6 | `refusal()` が `$selfTakes` を見ない | 3 本（ProjectLotClaimsTest・注文住宅の編集画面と小窓の「契約」へ進む断り） | MATCH |
+| K7 | 保存済みの区画を今の属性（`getAttribute`）で読む | 1 本（`test_the_held_lot_is_read_from_the_saved_value`） | MATCH |
+| R1 | `lotOptions()` が取られた区画を外さない | 5 本（契約の API・登録画面の選択肢・戻った画面・編集画面 2） | MATCH |
+| R2 | 契約の保存の断り（分譲地の区画）を外す | 6 本（登録・戻った画面・打った金額・JSON の float・`+` 付き・編集の断り） | MATCH |
+| R3 | 登録画面の `init()` で一覧に無い区画を外さない | 2 本（戻った画面の 2 本） | MATCH |
+| R4a | 登録画面の `init()` で自動で入れた土地の契約額を空にしない | 1 本（`test_the_returned_screen_drops_the_taken_lot_and_its_auto_amount`） | MATCH |
+| R4b | 登録画面の `init()` で土地の契約額をいつも空にする | 1 本（`test_a_typed_land_amount_survives_the_refusal`） | MATCH |
+| R5 | 編集画面の `init()` で一覧に無い区画を外さない | 1 本（`test_the_edit_refuses_switching_to_a_taken_lot`） | MATCH |
+| H1 | 住宅事業の区画の API が取られた区画を外さない | 8 本（API・登録画面の選択肢・今の持ち主・読めない持ち主 3・建売の登録の往復） | MATCH |
+| H2 | API が `current_custom_order_id` を読まない | 1 本（`ProjectLotPropertyTest::test_the_api_keeps_the_current_owners_lot`） | MATCH（※2） |
+| H3 | 建売の保存の断り（分譲地の区画）を外す | 3 本（登録の断り・手組みの更新 2） | MATCH |
+| H4 | 建売の `_form` の区画の fetch に `&exclude_hs=1` を戻す | 2 本（登録画面の選択肢・建売の登録の往復） | MATCH |
+| O1 | 注文住宅の保存の断り（分譲地の区画）を外す | 4 本（見積りが取られた区画を新しく選ぶ・手組み・「契約」へ進む・戻った画面） | MATCH |
+| O2 | 注文住宅の保存の `$selfTakes` を false に | 1 本（編集画面で「契約」へ進む断り） | MATCH |
+| O3 | 一覧の小窓の確かめを外す | 1 本（小窓の断り） | MATCH |
+| O4 | 注文住宅の編集画面の fetch から今の持ち主を外す | 1 本（`test_the_edit_screen_api_keeps_the_orders_own_lot`） | MATCH |
+| L1 | `editCustomOrder()` が取られた区画を外さない | 2 本（契約の編集の選択肢・断り） | MATCH |
+| L2 | `updateCustomOrder()` の断り（分譲地の区画）を外す | 2 本（契約の編集の断り・手組み） | MATCH |
+| L3 | `editCustomOrder()` が一覧に無い区画も選んだ値にする | 2 本（JsEmbeddingTest の戻った画面・契約の編集の断り） | MATCH |
+| S1 | 不動産の契約（分譲地）の `lot_id` の規則から `integer` を外す | 1 本（`test_a_non_integer_lot_id_cannot_bypass_the_claim_check`） | MATCH |
+| S2 | 建売の `re_project_lot_id` の規則から `integer` を外す | 1 本（手組みの更新の「a decimal」） | MATCH |
+| S3 | 注文住宅の `re_project_lot_id` の規則から `integer` を外す | 1 本（手組みの編集の「a decimal」） | MATCH |
+| S4 | 契約一覧の注文住宅の契約の編集の `re_project_lot_id` の規則から `integer` を外す | 1 本（手組みの契約の編集の「a decimal」） | MATCH |
+| S5 | `refusal()` が区画の id を `digits()` で読む | 7 本（`+` 付きの id のテスト 5・JSON の float のテスト 2） | MATCH |
+| S6 | `idAsIntegerRuleReads()` が int と文字のほか（float・true）を読まない | 2 本（JSON の型のテスト 2。`+` 付きのテストは緑のまま） | MATCH |
+
+※1 K3 は画面のテストでは落ちない（画面では等価）。保存で断るのは「区画を変えた」か「『契約』へ進む」ときだけで、そのとき自分は新しい区画を DB でまだ持っていない（「契約」へ進む注文住宅は保存済みのステータスが見積りなので取るものに入らない）。そのため自分を数えても結果が変わらない。単体のテスト 2 本だけが止める（守りの重ね）。
+※2 H2 を止めるのは建売の画面のテストの 1 本だけ。注文住宅の編集画面の API のテスト（`test_the_edit_screen_api_keeps_the_orders_own_lot`）は送った URL を見るので O4 を止めるが、API が今の持ち主を読むかは見ない（Task 4 の後回しの小さな指摘のまま）。
