@@ -157,11 +157,29 @@ class ProjectLotCustomOrderTest extends HousingScreenTestCase
 
     public function test_the_edit_screen_api_keeps_the_orders_own_lot(): void
     {
+        // 区画 4 を建売が取っている（見積りの注文住宅 CO-001 は取らないので、今の区画として残す指定が無ければ一覧から消える）
+        $this->takeByProperty(4);
         $apiUrl = route('api.housing.project-lots', ['project_id' => $this->project->id, 'current_custom_order_id' => $this->order->id]);
         $form = $this->customOrderEditForm($this->order, 'data.selectedProjectId = "' . $this->project->id . '"; data.onProjectChange();', null, '', [$this->apiResponse($apiUrl)]);
 
         $this->assertSame([$apiUrl], array_column($form['run']['requests'], 'url'));
         $this->assertContains($this->lots[4]->id, array_map(fn ($row) => $row['id'], $form['run']['state']['lots']));
+    }
+
+    public function test_the_edit_screen_keeps_a_held_lot_that_a_property_took_later(): void
+    {
+        // 見積りの注文住宅 CO-001 が区画 4 を持ち、あとで建売が同じ区画に付いた。編集画面は今の区画を残し、そのまま保存できる
+        $this->takeByProperty(4);
+        $url = route('housing.custom-orders.edit', $this->order);
+
+        $form = $this->customOrderEditForm($this->order);
+        $this->assertSame((string) $this->lots[4]->id, $form['fields']['re_project_lot_id'] ?? null, '今の区画が選ばれていない');
+        $this->assertContains($this->lots[4]->id, array_map(fn ($row) => $row['id'], $form['run']['state']['lots']), '今の区画が選択肢から消えた');
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertFlash($html, 'success', '注文住宅案件「CO-001」を更新しました。');
+        $this->assertSame($this->lots[4]->id, $this->order->fresh()->re_project_lot_id);
     }
 
     public function test_moving_to_contracted_on_the_edit_screen_is_refused_if_the_lot_is_taken(): void
