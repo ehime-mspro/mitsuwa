@@ -14,10 +14,10 @@ use App\Support\HousingLandCost;
 use App\Support\HousingProcurementLots;
 use App\Support\JapanTime;
 use App\Support\ProcurementLotClaims;
+use App\Support\ProjectLotClaims;
 use App\Support\Settings;
 use App\Models\ReProcurement;
 use App\Models\ReProject;
-use App\Models\ReProjectLot;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -92,11 +92,11 @@ class PropertyController extends Controller
         $procurementsForJs = HousingProcurementLots::formOptions(null);
 
         // 入力エラーで戻った画面は、選んでいた区画の分譲地と区画の一覧をサーバで描く（H2）
-        $lotSelection = $this->initialLotSelection(old('re_project_lot_id'), null);
+        $lotSelection = ProjectLotClaims::housingSelection(old('re_project_lot_id'), null);
         // 土地の区画も同じ（入力エラーで戻った画面は選んでいた仕入れ案件の区画の一覧。決めたこと 8）。
         // 一覧に無くなった区画（取られた区画で断られた）は選ばず、その区画の按分も出さない（Ruling 11）
         $procurementLotSelection = HousingProcurementLots::initialSelection(old('re_procurement_id'), old('re_procurement_lot_id'), null);
-        $computedLandCost = $this->computedLandCost(null, $procurementLotSelection['lotId']);
+        $computedLandCost = $this->computedLandCost(null, $lotSelection['lotId'], $procurementLotSelection['lotId']);
 
         return view('housing.properties.create', compact('projectsForJs', 'procurementsForJs', 'lotSelection', 'procurementLotSelection', 'computedLandCost'));
     }
@@ -196,11 +196,11 @@ class PropertyController extends Controller
         // 仕入れ案件一覧
         $procurementsForJs = HousingProcurementLots::formOptions($property);
 
-        $lotSelection = $this->initialLotSelection(old('re_project_lot_id', $property->re_project_lot_id), $property->id);
+        $lotSelection = ProjectLotClaims::housingSelection(old('re_project_lot_id', $property->re_project_lot_id), $property);
         // 編集画面の土地は読み取り専用（決めたこと 2）。区画の一覧は保存済みの仕入れ案件のもの
         $procurementLotSelection = HousingProcurementLots::initialSelection(
             old('re_procurement_id', $property->re_procurement_id), old('re_procurement_lot_id', $property->re_procurement_lot_id), $property);
-        $computedLandCost = $this->computedLandCost($property, $procurementLotSelection['lotId']);
+        $computedLandCost = $this->computedLandCost($property, $lotSelection['lotId'], $procurementLotSelection['lotId']);
 
         return view('housing.properties.edit', compact('property', 'projectsForJs', 'procurementsForJs', 'lotSelection', 'procurementLotSelection', 'computedLandCost'));
     }
@@ -415,10 +415,8 @@ class PropertyController extends Controller
             return response()->json([]);
         }
 
-        // 建売物件に登録済みの区画は外す（編集時は自分自身の区画を残す）
-        $usedLotIds = $request->boolean('exclude_hs')
-            ? $this->lotIdsUsedByProperties($request->filled('current_property_id') ? (int) $request->input('current_property_id') : null)
-            : [];
+        // 取られている区画（建売・契約・契約以降の注文住宅）は外す。編集中の建売・注文住宅の今の区画は残す
+        $usedLotIds = ProjectLotClaims::excludedLotIds([$project->id], $this->ownerFromQuery($request));
 
         return response()->json([
             'project' => [
@@ -427,6 +425,22 @@ class PropertyController extends Controller
             ],
             'lots' => $project->housingLotOptions($usedLotIds),
         ]);
+    }
+
+    /**
+     * 編集中の建売・注文住宅（?current_property_id= / ?current_custom_order_id=）。
+     * ⚠ 数字の文字だけを読む（配列・数字でない値・無い番号は「今の持ち主なし」。Bug #97）
+     */
+    private function ownerFromQuery(Request $request): HsProperty|HsCustomOrder|null
+    {
+        $propertyId = $request->query('current_property_id');
+        if (is_string($propertyId) && ctype_digit($propertyId)) {
+            return HsProperty::find((int) $propertyId);
+        }
+
+        $orderId = $request->query('current_custom_order_id');
+
+        return is_string($orderId) && ctype_digit($orderId) ? HsCustomOrder::find((int) $orderId) : null;
     }
 
     /**
@@ -488,7 +502,7 @@ class PropertyController extends Controller
             'status'                        => "required|in:{$statuses}",
             'land_source_type'              => "nullable|in:{$sourceTypes}",
             // 土地の種別を選んだのに紐付け先が空の保存は断る（D1。画面の選択が壊れても空で保存されないように）
-            're_project_lot_id'             => 'nullable|required_if:land_source_type,project_lot|exists:re_project_lots,id',
+            're_project_lot_id'             => 'nullable|required_if:land_source_type,project_lot|integer|exists:re_project_lots,id',
             're_procurement_id'             => 'nullable|required_if:land_source_type,procurement|exists:re_procurements,id',
             // 区画は選んだ仕入れ案件の区画だけ（別の土地の区画・無い区画は断る。Review Focus 1）
             're_procurement_lot_id'         => $isProcurement
@@ -523,6 +537,17 @@ class PropertyController extends Controller
                 $validator->errors()->add('land_source_type', HsProperty::LAND_LOCKED_BY_CONTRACT);
             }
 
+            // 分譲地の区画も 1 区画 1 件（取られた区画を新しく選ぶ・変えるのを断る。今の区画のままの保存は断らない。Bug #130）。
+            // ⚠ 土地の確かめの早い return より前に置く
+            if ($request->input('land_source_type') === HousingLandSourceType::ProjectLot->value
+                && ! $validator->errors()->has('re_project_lot_id')
+                && ! $validator->errors()->has('land_source_type')) {
+                $projectRefusal = ProjectLotClaims::refusal($request->input('re_project_lot_id'), $current, false);
+                if ($projectRefusal !== null) {
+                    $validator->errors()->add('re_project_lot_id', $projectRefusal);
+                }
+            }
+
             // 1 つの区画に付けられる建売・契約・契約以降の注文住宅は 1 件だけ（設計書 §5.3）。区画や仕入れ案件にほかの誤りがあれば見ない。
             // 建売は契約の前から区画を取るが、取るのは登録と付け替えのとき（refusal() が「変えた」で見る）なので $selfTakes は false。
             // 今の区画のままの保存は、ほかにも付いている食い違ったデータでも断らない（Bug #130・Ruling 15）
@@ -554,15 +579,16 @@ class PropertyController extends Controller
 
     /**
      * 画面に出す「今の紐付け先から計算した土地原価」（入力エラーで戻った画面は選んでいた紐付け先。判断待ち ⑤）。
+     * $projectLotId は分譲地の区画の選択の初めの値（ProjectLotClaims::housingSelection() の lotId。一覧に無い区画からは計算しない）。
      * $procurementLotId は区画の選択の初めの値（HousingProcurementLots::initialSelection() の lotId。区画の選択肢に無くなった区画は
      * 渡さない＝その区画の按分を出さない。Ruling 11）
      */
-    private function computedLandCost(?HsProperty $property, ?int $procurementLotId): ?int
+    private function computedLandCost(?HsProperty $property, ?int $projectLotId, ?int $procurementLotId): ?int
     {
         $type = old('land_source_type', $property?->land_source_type?->value);
 
         return HousingLandCost::forLink(is_string($type) ? $type : null,
-            old('re_project_lot_id', $property?->re_project_lot_id), old('re_procurement_id', $property?->re_procurement_id), $procurementLotId);
+            $projectLotId, old('re_procurement_id', $property?->re_procurement_id), $procurementLotId);
     }
 
     /**
@@ -585,38 +611,6 @@ class PropertyController extends Controller
             $validated['re_procurement_id'] = null;
             $validated['re_procurement_lot_id'] = null;
         }
-    }
-
-    /**
-     * 建売物件に使った区画（$exceptPropertyId の物件の区画は残す）
-     *
-     * @return array<int, int>
-     */
-    private function lotIdsUsedByProperties(?int $exceptPropertyId): array
-    {
-        $query = HsProperty::whereNotNull('re_project_lot_id');
-        if ($exceptPropertyId !== null) {
-            $query->where('id', '!=', $exceptPropertyId);
-        }
-
-        return $query->pluck('re_project_lot_id')->toArray();
-    }
-
-    /**
-     * 区画の選択の初期値。選んでいる区画の分譲地と、その分譲地の区画の一覧（API と同じ形）をサーバで作る。
-     * ⚠ 区画の `<option>` は `<template x-for>` なので、一覧を空から始めると今の区画が選べず、空のまま送られる（Top trap #3）。
-     *
-     * @return array{projectId: ?int, lots: array<int, array<string, mixed>>}
-     */
-    private function initialLotSelection(mixed $lotId, ?int $propertyId): array
-    {
-        $lot = is_numeric($lotId) ? ReProjectLot::find($lotId) : null;
-        $project = $lot ? ReProject::with('lots', 'costs')->find($lot->project_id) : null;
-        if (! $project) {
-            return ['projectId' => null, 'lots' => []];
-        }
-
-        return ['projectId' => $project->id, 'lots' => $project->housingLotOptions($this->lotIdsUsedByProperties($propertyId))];
     }
 
     /**

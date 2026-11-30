@@ -34,7 +34,7 @@ class PropertyScreensTest extends HousingScreenTestCase
     /** 登録画面で分譲地区画を選ぶ（区画の一覧は JS が API から取る。その応答をそのまま返す） */
     private function projectLotForm(string $html, ReProject $project, ReProjectLot $lot): array
     {
-        $responses = [$this->apiResponse(route('api.housing.project-lots', ['project_id' => $project->id, 'exclude_hs' => 1]))];
+        $responses = [$this->apiResponse(route('api.housing.project-lots', ['project_id' => $project->id]))];
 
         return $this->browserForm($html, $this->storeNeedle(), 'housingPropertyForm',
             'data.landSourceType = "project_lot"; data.onSourceTypeChange(); data.selectedProjectId = "' . $project->id . '"; data.onProjectChange();
@@ -51,7 +51,7 @@ class PropertyScreensTest extends HousingScreenTestCase
 
         $form = $this->projectLotForm($this->htmlOf($url), $project, $lot);
         $run = $form['run'];
-        $this->assertSame(route('api.housing.project-lots', ['project_id' => $project->id, 'exclude_hs' => 1]), $run['requests'][0]['url']);
+        $this->assertSame(route('api.housing.project-lots', ['project_id' => $project->id]), $run['requests'][0]['url']);
         $this->assertSame([$lot->id], array_column($run['state']['lots'], 'id'), '建売に使った区画が選択肢に残っている');
         $this->assertSame(['project_lot', (string) $lot->id, '愛媛県松山市平井町1', '200'],
             [$form['fields']['land_source_type'], $form['fields']['re_project_lot_id'], $form['fields']['address'], $form['fields']['land_area_sqm']],

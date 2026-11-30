@@ -243,7 +243,7 @@ function housingPropertyForm() {
         landSourceType: {{ \Illuminate\Support\Js::from((string) old('land_source_type', $p?->land_source_type?->value ?? '')) }},
         // 選んでいる区画の分譲地と区画の一覧はサーバが描く（入力エラーで戻った画面・編集画面。空から始めると今の区画が選べない。H1 / H2）
         selectedProjectId: {{ \Illuminate\Support\Js::from($initialProjectId) }},
-        selectedLotId: {{ \Illuminate\Support\Js::from(old('re_project_lot_id', $p?->re_project_lot_id)) }},
+        selectedLotId: {{ \Illuminate\Support\Js::from($lotSelection['lotId']) }},
         selectedProcurementId: {{ \Illuminate\Support\Js::from(old('re_procurement_id', $p?->re_procurement_id)) }},
         // 土地の区画（区画の一覧はサーバが描く。入力エラーで戻った画面・編集画面。決めたこと 8）
         selectedProcurementLotId: {{ \Illuminate\Support\Js::from($initialProcurementLotId) }},
@@ -329,7 +329,7 @@ function housingPropertyForm() {
 
         fetchLots: function(projectId) {
             var self = this;
-            var url = '{{ url("/api/housing/project-lots") }}?project_id=' + projectId + '&exclude_hs=1';
+            var url = '{{ url("/api/housing/project-lots") }}?project_id=' + projectId;
             @if($isEdit)
             url += '&current_property_id={{ $p->id }}';
             @endif
