@@ -22,6 +22,10 @@ use PhpToken;
  * ⚠ 部品の `:属性`（`:cancel-url="route(…)"` など）は PHP の式なので数える（Blade の部品の属性。Alpine の束縛は `::属性`）。
  * ⚠ `$isExecutive || …belongsToDepartment(…)` は部署の判定（canAccessDepartment と同じ形。設計メモ 6.3 の 4）なので、
  *   同じ式の中で部署の印と `||` で並ぶ isExecutive は役割の印に数えない（`&&` なら数える）。
+ * ⚠ 経営層だけの印（executive）: `@if` の最初の枝の条件が isExecutive（`&&` でほかの条件と並ぶのも可）なら、役割の印に加えて
+ *   executive を返す。経営層はどの部署の門も通る（CheckDepartmentAccess）ので、部署の狭さも満たす（missingMarkers）。
+ *   式に `||`・`or`・`!`・比較・`?` があるとき、`@unless`・`@elseif`・`@else` の枝では役割の印にとどめる（経営層だけとは限らない）。
+ *   isManagerOrAbove と `$can…` の変数は経営層だけの印にならない（`$can…` は名前で全種類に数えるが、executive は代入の式から来たときだけ）。
  * ⚠ `@php … @endphp` のかたまりは Blade と同じ正規表現（BladeCompiler::storePhpBlocks）で読む。Blade と同じく、`@php(…)` の
  *   あとに `@endphp` があると、そこまでを 1 つのかたまりにする。
  * ⚠ 読めない書き方は推測せず unreadable として返す（呼ぶ側が落とす。全件分類。Top trap #13）。
@@ -36,20 +40,26 @@ trait ScansVisibleTargets
     /** 部署のコード（DepartmentSeeder と同じ）。部署の門の無い画面は全部署の人が開ける */
     private const VISIBLE_DEPARTMENTS = ['tenant', 'mansion', 'housing', 'realestate', 'welfare', 'dad', 'zeal'];
 
-    /** 印の種類（返す順） */
+    /** 狭さの種類（narrowness・missingMarkers の順） */
     private const VISIBLE_KINDS = ['role', 'department', 'approval'];
 
+    /** 返す印の種類の順。executive は「経営層だけ」の印（役割の印に加えて返す。部署の狭さも満たす） */
+    private const VISIBLE_MARKER_KINDS = ['role', 'executive', 'department', 'approval'];
+
     /**
-     * 出し分けの印の語（計画で決めたこと 6）。isExecutive は内部で executive として持ち、部署の判定に入る形を見分けてから role にする
+     * 出し分けの印の語（計画で決めたこと 6）。isExecutive は内部で executive として持ち、部署の判定に入る形と、経営層だけとは
+     * 限らない形（`||`・`!` など）を見分けてから、executive のまま残すか role にする。
+     * ApprovalMenu::unreadNotices は pendingCount と同じく LaunchState::opensFor で決まる（使えない人には null）
      */
     private const VISIBLE_MARKER_WORDS = [
-        'isExecutive'               => 'executive',
-        'isManagerOrAbove'          => 'role',
-        'canAccessDepartment'       => 'department',
-        'belongsToDepartment'       => 'department',
-        'isApprovalAdmin'           => 'approval',
-        'LaunchState::opensFor'     => 'approval',
-        'ApprovalMenu::pendingCount' => 'approval',
+        'isExecutive'                 => 'executive',
+        'isManagerOrAbove'            => 'role',
+        'canAccessDepartment'         => 'department',
+        'belongsToDepartment'         => 'department',
+        'isApprovalAdmin'             => 'approval',
+        'LaunchState::opensFor'       => 'approval',
+        'ApprovalMenu::pendingCount'  => 'approval',
+        'ApprovalMenu::unreadNotices' => 'approval',
     ];
 
     /** `@else` の相手になる条件の directive（印を持つのは if と unless だけ。`@empty` は引数のあるときだけ） */
@@ -138,7 +148,8 @@ trait ScansVisibleTargets
     }
 
     /**
-     * 狭い種類のうち印の無いもの（Task 10 の判定）。department は部署の印か、`<x-department-link>` の部署が送り先の部署の集合と一致すれば足りる。
+     * 狭い種類のうち印の無いもの（Task 10 の判定）。department は部署の印か、経営層だけの印（executive）か、
+     * `<x-department-link>` の部署が送り先の部署の集合と一致すれば足りる。
      * 部品の部署が送り先の部署と違えば、狭くなくても department を返す（違う部署で判定しているのを止める。設計メモ 6.3 の 3）。
      *
      * @param  list<string>  $narrow  narrowness() の答え
@@ -164,7 +175,9 @@ trait ScansVisibleTargets
 
                 continue;
             }
-            if ($needed && ! in_array($kind, $target['markers'], true) && ! ($kind === 'department' && $linkMatches === true)) {
+            // 経営層だけの印はどの部署の門も通る（CheckDepartmentAccess）
+            $executiveOnly = $kind === 'department' && in_array('executive', $target['markers'], true);
+            if ($needed && ! in_array($kind, $target['markers'], true) && ! ($kind === 'department' && $linkMatches === true) && ! $executiveOnly) {
                 $missing[] = $kind;
             }
         }
@@ -253,12 +266,85 @@ trait ScansVisibleTargets
                 'expression' => $expression,
                 'line' => self::lineAt($source, $at),
                 'markers' => self::visibleMarkersAt($structure['events'], $at, $variables),
-                'departmentLink' => self::visibleLinkAt($at, $tags['links'])['codes'] ?? null,
+                'departmentLink' => self::visibleLinkDepartments(self::visibleLinkAt($at, $tags['links'])),
             ];
         }
         usort($unreadable, fn (array $a, array $b) => $a['line'] <=> $b['line']);
 
         return ['targets' => $targets, 'unreadable' => $unreadable];
+    }
+
+    /**
+     * 読み込む部品と、読み込む場所を囲む出し分けの印（親の `@if` の印は、子の送り先にも効く）。
+     * 読む形: `@include('a.b')`・`@include('a.b', […])`・`@include(条件 ? 'a.b' : 'c.d')`（両方。条件は印に数えない）・`<x-a.b …>`。
+     * ほかの書き方の `@include(`・`@includeIf` などの読み込み・`<x-dynamic-component>` は unreadable。
+     * view は views からの相対パス（`a/b.blade.php`。部品は `components/…`。あるかどうかは呼ぶ側が見る）。
+     *
+     * @return array{includes: list<array{view: string, line: int, markers: list<string>}>, unreadable: list<array{line: int, text: string}>}
+     */
+    protected static function includesIn(string $source): array
+    {
+        $prepared = self::visiblePrepare($source);
+        $scan = $prepared['scan'];
+        $variables = self::visibleMarkerVariableKinds($scan, $prepared['code']);
+        $structure = self::visibleReadStructure($scan, $prepared, $source);
+        $includes = [];
+        $unreadable = [];
+
+        preg_match_all('/(?<![\w@])@(include\w*|each)\s*\(/i', $scan, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        foreach ($m as $hit) {
+            $at = $hit[0][1];
+            $line = self::lineAt($source, $at);
+            if (strtolower($hit[1][0]) !== 'include') {
+                $unreadable[] = ['line' => $line, 'text' => "読まない読み込み @{$hit[1][0]}("];
+
+                continue;
+            }
+            $argument = self::visibleFirstArgument($scan, $at + strlen($hit[0][0]) - 1);
+            $names = $argument === null ? null : self::visibleIncludeNames($argument);
+            if ($names === null) {
+                $unreadable[] = ['line' => $line, 'text' => '読み込むビューを読めない: @include(' . self::visibleCollapse((string) $argument) . ')'];
+
+                continue;
+            }
+            $markers = self::visibleMarkersAt($structure['events'], $at, $variables);
+            foreach ($names as $name) {
+                $includes[] = ['view' => str_replace('.', '/', $name) . '.blade.php', 'line' => $line, 'markers' => $markers];
+            }
+        }
+
+        preg_match_all('/<x-([\w.\-]+)/', $structure['struct'], $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        foreach ($m as $hit) {
+            $at = $hit[0][1];
+            if ($hit[1][0] === 'dynamic-component') {
+                $unreadable[] = ['line' => self::lineAt($source, $at), 'text' => '読み込む部品を読めない: <x-dynamic-component>'];
+
+                continue;
+            }
+            $includes[] = [
+                'view' => 'components/' . str_replace('.', '/', $hit[1][0]) . '.blade.php',
+                'line' => self::lineAt($source, $at),
+                'markers' => self::visibleMarkersAt($structure['events'], $at, $variables),
+            ];
+        }
+        usort($includes, fn (array $a, array $b) => [$a['line'], $a['view']] <=> [$b['line'], $b['view']]);
+        usort($unreadable, fn (array $a, array $b) => $a['line'] <=> $b['line']);
+
+        return ['includes' => $includes, 'unreadable' => $unreadable];
+    }
+
+    /** @return ?list<string> `@include` の最初の引数のビューの名前（`'a.b'`・`条件 ? 'a.b' : 'c.d'`。読めなければ null） */
+    private static function visibleIncludeNames(string $argument): ?array
+    {
+        $name = '[\'"]([\w.\-]+)[\'"]';
+        if (preg_match('/^\s*' . $name . '\s*$/', $argument, $one) === 1) {
+            return [$one[1]];
+        }
+        if (preg_match('/^[^\'"]*\?\s*' . $name . '\s*:\s*' . $name . '\s*$/s', $argument, $two) === 1) {
+            return [$two[1], $two[2]];
+        }
+
+        return null;
     }
 
     /**
@@ -340,7 +426,7 @@ trait ScansVisibleTargets
         preg_match_all('/<([a-zA-Z][\w.:-]*)((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>/s', $struct, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
         foreach ($tags as $tag) {
             $component = str_starts_with(strtolower($tag[1][0]), 'x-');
-            $link = strtolower($tag[1][0]) === 'x-department-link' ? ['href' => null, 'codes' => null] : null;
+            $link = strtolower($tag[1][0]) === 'x-department-link' ? ['href' => null, 'codes' => null, 'dynamic' => null] : null;
             preg_match_all('/(?<=\s)([^\s=>"\'\/]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/s', $tag[2][0], $attributes, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
             foreach ($attributes as $a) {
                 $attribute = strtolower($a[1][0]);
@@ -369,9 +455,11 @@ trait ScansVisibleTargets
                     && ! self::visibleHasCall($echo[2] ?? $echo[1])) {
                     $out['variables'][] = [$start, self::visibleCollapse($echo[2] ?? $echo[1])];
                 }
-                // 部署は地の文字の department だけ読む（`:department` は式なので codes は null のまま＝部署を読めない）
+                // 部署は地の文字の department だけ読む（`:department` は式なので codes は null のまま＝部署を読めない。式は dynamic に控える）
                 if ($link !== null && $attribute === 'department') {
                     $link['codes'] = array_values(array_filter(array_map('trim', explode(',', $raw)), fn (string $code) => $code !== ''));
+                } elseif ($link !== null && $attribute === ':department') {
+                    $link['dynamic'] = self::visibleCollapse($raw);
                 } elseif ($link !== null && ($attribute === 'href' || $attribute === ':href')) {
                     $link['href'] = [$from, $to];
                 }
@@ -496,23 +584,48 @@ trait ScansVisibleTargets
         if (isset($kinds['executive'], $kinds['department']) && str_contains($expression, '||')) {
             unset($kinds['executive']);
         }
+        if (isset($kinds['executive']) && preg_match(self::VISIBLE_NOT_ONLY_EXECUTIVE, $expression) === 1) {
+            $kinds = self::visibleNotOnlyExecutive($kinds);
+        }
 
         return $kinds;
     }
 
-    /** @return list<string> 内部の種類を返す形に（executive は role） */
+    /**
+     * 経営層だけとは限らない式（`||`・`or`・`xor`・`!`・`==`・`<`・`>`（`->` を除く）・`?`）。
+     * `&&` でほかの条件と並ぶだけなら経営層だけのまま
+     */
+    private const VISIBLE_NOT_ONLY_EXECUTIVE = '/\|\||\?|!|==|<|(?<!-)>|\b(?:x?or)\b/i';
+
+    /** @return array<string, true> executive を役割の印にとどめる */
+    private static function visibleNotOnlyExecutive(array $kinds): array
+    {
+        if (isset($kinds['executive'])) {
+            unset($kinds['executive']);
+            $kinds['role'] = true;
+        }
+
+        return $kinds;
+    }
+
+    /** @return list<string> 内部の種類を返す形に（executive は role と executive） */
     private static function visiblePublicKinds(array $kinds): array
     {
         if (isset($kinds['executive'])) {
             $kinds['role'] = true;
         }
 
-        return array_values(array_filter(self::VISIBLE_KINDS, fn (string $kind) => isset($kinds[$kind])));
+        return array_values(array_filter(self::VISIBLE_MARKER_KINDS, fn (string $kind) => isset($kinds[$kind])));
     }
 
     // ---------- 印 ----------
 
-    /** @return list<string> その位置を囲む条件の印の種類の和 */
+    /**
+     * その位置を囲む条件の印の種類の和。経営層だけの印（executive）は `@if` の最初の枝の中でだけ残す
+     * （`@unless`・`@elseif`・`@else` の枝は、経営層でない人も入りうるので役割の印にとどめる）。
+     *
+     * @return list<string>
+     */
     private static function visibleMarkersAt(array $events, int $position, array $variables): array
     {
         $stack = [];
@@ -521,17 +634,22 @@ trait ScansVisibleTargets
                 break;
             }
             if ($event['type'] === 'open') {
-                $stack[] = $event['cond'] === null ? [] : [$event['cond']];
-            } elseif ($event['type'] === 'elseif' && $stack !== []) {
-                $stack[array_key_last($stack)][] = $event['cond'] ?? '';
+                $stack[] = ['conditions' => $event['cond'] === null ? [] : [$event['cond']], 'first' => $event['name'] === 'if'];
+            } elseif (($event['type'] === 'elseif' || $event['type'] === 'else') && $stack !== []) {
+                $last = array_key_last($stack);
+                if ($event['type'] === 'elseif') {
+                    $stack[$last]['conditions'][] = $event['cond'] ?? '';
+                }
+                $stack[$last]['first'] = false;
             } elseif ($event['type'] === 'close') {
                 array_pop($stack);
             }
         }
         $kinds = [];
-        foreach ($stack as $conditions) {
-            foreach ($conditions as $condition) {
-                $kinds += self::visibleExpressionKinds($condition, $variables);
+        foreach ($stack as $entry) {
+            foreach ($entry['conditions'] as $condition) {
+                $found = self::visibleExpressionKinds($condition, $variables);
+                $kinds += $entry['first'] ? $found : self::visibleNotOnlyExecutive($found);
             }
         }
 
@@ -721,7 +839,22 @@ trait ScansVisibleTargets
         return false;
     }
 
-    /** @return ?array{href: array{0: int, 1: int}, codes: ?list<string>} 位置を href に持つ <x-department-link>（部署を地の文字で書いていなければ codes は null） */
+    /**
+     * targetsIn() の departmentLink。地の文字の department なら部署の集合、`:department="式"` なら `[':' . 式]`（部署を読めない。
+     * 変数の送り先がどの部品の中にあるかを呼ぶ側が分類するため）、部品の外か department の無い部品なら null。
+     *
+     * @return ?list<string>
+     */
+    private static function visibleLinkDepartments(?array $link): ?array
+    {
+        if ($link === null) {
+            return null;
+        }
+
+        return $link['codes'] ?? ($link['dynamic'] !== null ? [':' . $link['dynamic']] : null);
+    }
+
+    /** @return ?array{href: array{0: int, 1: int}, codes: ?list<string>, dynamic: ?string} 位置を href に持つ <x-department-link>（部署を地の文字で書いていなければ codes は null） */
     private static function visibleLinkAt(int $position, array $links): ?array
     {
         foreach ($links as $link) {
