@@ -34,6 +34,9 @@ use Tests\TestCase;
  *   - 引数の無い `department.access` で部署が決まらないルート（`api/…` の 3 本。部署を本文で受け取る）は部署の門が無いとみなすので、
  *     そこへの送り先の部署の狭さは見ない
  *   - `@include(条件 ? 'a' : 'b')` の条件は印に数えない（どちらの枝も印なしとして見る）
+ *   - 空白を挟まない `=>route(`・`:route(`（`['u'=>route('x')]`・`$a ?:route('x')`）は呼び出しとして拾わない（VISIBLE_CALL。今の実物は 0 件）
+ *   - `/` で始まらず `{{` も無い相対のパス（`href="users/1"`・`href="?sort=x"`）は送り先として見ない（`/` で始まる地の文字の
+ *     パスと、地の文字のあとに `{{` が続く値は読めない書き方として落とす。visiblePlainLocalTarget）
  */
 class VisibleTargetGateScanTest extends TestCase
 {
@@ -690,6 +693,32 @@ class VisibleTargetGateScanTest extends TestCase
                     self::t(null, 18, expression: '$single'),
                 ],
                 [9, 14],
+            ],
+            // 地の文字で書いた自社のパス（`/` で始まる・地の文字のあとに `{{`）は読めない書き方として落とす（黙って見落とさない）。
+            // ページの中（`#`）・mailto:・tel:・javascript:・ほかのサイト（http(s)://・//）・空は送り先でないので見ない
+            '地の文字の送り先' => [
+                implode("\n", [
+                    '<a href="/admin/users">a</a>',
+                    '<a href="/x/{{ $id }}">b</a>',
+                    '<form action="/f/{{ $id }}/edit" method="POST">',
+                    '<a href="x/{{ $id }}">c</a>',
+                    "<a href='/y'>d</a>",
+                    '<x-foo href="/z" />',
+                    '<a href="#lot-{{ $id }}">e</a>',
+                    '<a href="mailto:{{ $m }}">f</a>',
+                    '<a href="tel:{{ $t }}">g</a>',
+                    '<a href="https://example.com">h</a>',
+                    '<a href="http://example.com/{{ $p }}">i</a>',
+                    '<a href="javascript:void(0)">j</a>',
+                    '<a href="#">k</a>',
+                    '<a href="">l</a>',
+                    '<form action="" method="GET">',
+                    '<a href="//cdn.example.com/x">m</a>',
+                    "<a :href=\"'/x/' + id\">n</a>",
+                ]),
+                null,
+                [],
+                [1, 2, 3, 4, 5, 6],
             ],
             '@else の相手になるほかの条件の directive' => [
                 implode("\n", [

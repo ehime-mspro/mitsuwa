@@ -458,6 +458,9 @@ trait ScansVisibleTargets
                     && ! self::visibleHasCall($echo[2] ?? $echo[1])) {
                     $out['variables'][] = [$start, self::visibleCollapse($echo[2] ?? $echo[1])];
                 }
+                if (in_array($attribute, ['href', 'action'], true) && self::visiblePlainLocalTarget($raw)) {
+                    $out['unreadable'][] = ['line' => self::lineAt($source, $from), 'text' => "地の文字の送り先を読めない: {$attribute}=\"" . self::visibleCollapse($raw) . '"'];
+                }
                 // 部署は地の文字の department だけ読む（`:department` は式なので codes は null のまま＝部署を読めない。式は dynamic に控える）
                 if ($link !== null && $attribute === 'department') {
                     $link['codes'] = array_values(array_filter(array_map('trim', explode(',', $raw)), fn (string $code) => $code !== ''));
@@ -473,6 +476,25 @@ trait ScansVisibleTargets
         }
 
         return $out;
+    }
+
+    /**
+     * 地の文字で書いた自社の送り先（`href="/admin/users"`・`href="/x/{{ $id }}"`・`href="x/{{ $id }}"`）。読み手は route()・url() と
+     * `{{`・`{!!` で始まる値しか送り先として読まないので、黙って見落とさないよう読めない書き方として返す。
+     * 見ないもの: 空・`{{`・`{!!` で始まる（変数・呼び出しとして読む）・`#` で始まる（ページの中）・`mailto:`・`tel:`・`javascript:`・
+     * `http(s)://`・`//`（ほかのサイト）。⚠ `/` で始まらず `{{` も無い相対のパス（`href="users/1"`・`href="?sort=x"`）は見ない
+     */
+    private static function visiblePlainLocalTarget(string $raw): bool
+    {
+        $value = trim($raw);
+        if ($value === '' || str_starts_with($value, '{{') || str_starts_with($value, '{!!') || str_starts_with($value, '#')) {
+            return false;
+        }
+        if (preg_match('#^(?:mailto:|tel:|javascript:|https?://|//)#i', $value) === 1) {
+            return false;
+        }
+
+        return str_starts_with($value, '/') || str_contains($value, '{{') || str_contains($value, '{!!');
     }
 
     // ---------- 下ごしらえ ----------
