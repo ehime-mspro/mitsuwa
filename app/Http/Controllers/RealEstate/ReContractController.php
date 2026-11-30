@@ -17,6 +17,7 @@ use App\Models\ReProjectLot;
 use App\Models\User;
 use App\Support\JapanTime;
 use App\Support\ProcurementLotClaims;
+use App\Support\ProjectLotClaims;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -151,11 +152,14 @@ class ReContractController extends Controller
         //    選んでいた区画が送られず、分譲地を選び直すまで区画を選べない
         $lots = $this->lotOptions(old('project_id'));
 
+        // 入力エラーで戻った画面で選んでいた分譲地の区画が自動で入れた土地の契約額（一覧に無くなった=取られた区画も。画面の JS が外す。Task 2）
+        $projectLotPrice = $this->projectLotPrice(old('project_id'), old('lot_id'));
+
         // 入力エラーで戻った画面で選んでいた土地の区画が自動で入れる値（一覧に無くなった区画も。画面の JS が外す。I1・I2）
         $procurementLotAuto = $this->procurementLotAuto(old('procurement_id'), old('procurement_lot_id'));
 
         return view('realestate.contracts.create', compact(
-            'procurements', 'projects', 'buyers', 'staffUsers', 'procurementLandOnly', 'procurementLotOptions', 'lots', 'procurementLotAuto'
+            'procurements', 'projects', 'buyers', 'staffUsers', 'procurementLandOnly', 'procurementLotOptions', 'lots', 'procurementLotAuto', 'projectLotPrice'
         ));
     }
 
@@ -307,7 +311,7 @@ class ReContractController extends Controller
         })->orderBy('project_code')->get(['id', 'project_code', 'project_name']);
 
         // 区画リスト（今の分譲地。入力エラーで戻ったときは選び直していた分譲地。今の区画は販売済みでも含める）
-        $lots = $this->lotOptions(old('project_id', $contract->project_id), $contract->lot_id);
+        $lots = $this->lotOptions(old('project_id', $contract->project_id), $contract);
 
         // 削除していない買主＋今の買主（削除済みでも先頭に残す）。保存の入力チェックも同じ集合
         $buyers = Buyer::selectableForRealEstateContract($contract->buyer_id);
@@ -553,26 +557,49 @@ class ReContractController extends Controller
     // ================================================================
 
     /**
-     * 契約の画面の区画の選択肢（販売中・商談中。$keepLotId は今の区画で、状態によらず含める）。
+     * 契約の画面の区画の選択肢（販売中・商談中。$current は今の契約で、その区画は状態によらず含める）。
+     * ほかの契約・建売・契約以降の注文住宅に取られた区画は出さない（今の区画は残す。1 区画 1 件＝ProjectLotClaims）。
      * 分譲地を選んだときに JS が叩く API と、入力エラーで戻った画面が同じ一覧を使う。
      *
      * @return \Illuminate\Support\Collection<int, ReProjectLot>
      */
-    private function lotOptions(mixed $projectId, ?int $keepLotId = null)
+    private function lotOptions(mixed $projectId, ?ReContract $current = null)
     {
-        if (! $projectId) {
+        $id = $this->idOf($projectId);
+        if ($id === null) {
             return collect();
         }
 
-        return ReProjectLot::where('project_id', $projectId)
+        $keepLotId = $this->idOf($current?->getRawOriginal('lot_id'));
+
+        return ReProjectLot::where('project_id', $id)
             ->where(function ($q) use ($keepLotId) {
                 $q->whereIn('status', [LotStatus::OnSale->value, LotStatus::Negotiating->value]);
                 if ($keepLotId) {
                     $q->orWhere('id', $keepLotId);
                 }
             })
+            ->whereNotIn('id', ProjectLotClaims::excludedLotIds([$id], $current))
             ->orderBy('lot_number')
             ->get(['id', 'lot_number', 'selling_price', 'status']);
+    }
+
+    /**
+     * 選んでいる分譲地の区画（入力エラーで戻った画面）が自動で入れる土地の契約額（販売価格。文字か null）。
+     * 区画がその分譲地のものでない・数字でない・販売価格が空なら null。
+     * 取られた区画で断られて戻った画面では、その区画は一覧に無い。画面の JS がこの値のままの金額を空にする。
+     */
+    private function projectLotPrice(mixed $projectId, mixed $lotId): ?string
+    {
+        $projectId = $this->idOf($projectId);
+        $lotId = $this->idOf($lotId);
+        if ($projectId === null || $lotId === null) {
+            return null;
+        }
+
+        $price = ReProjectLot::where('project_id', $projectId)->whereKey($lotId)->value('selling_price');
+
+        return $price !== null ? (string) $price : null;
     }
 
     /**
@@ -868,6 +895,17 @@ class ReContractController extends Controller
             // 1 つの区画に付けられる契約・建売・契約以降の注文住宅は 1 件だけ（設計書 §5.3）。区画や案件にほかの誤りがあれば見ない。
             // 契約には「この保存で区画を取る」瞬間が無い（新しく選ぶ・付け替える区画は refusal() が「変えた」で見る）ので $selfTakes は false。
             // 今の区画のままの保存は、ほかにも付いている食い違ったデータでも断らない（Bug #130・Ruling 15）
+            // 分譲地の区画も同じ（ProjectLotClaims。今の区画のままの保存は断らない）
+            if ($contractType->isSubdivision()) {
+                if (! $validator->errors()->has('lot_id')) {
+                    $refusal = ProjectLotClaims::refusal($request->input('lot_id'), $current, false);
+                    if ($refusal !== null) {
+                        $validator->errors()->add('lot_id', $refusal);
+                    }
+                }
+
+                return;
+            }
             if (! $contractType->isProcurement()
                 || $validator->errors()->has('procurement_lot_id')
                 || $validator->errors()->has('procurement_id')) {

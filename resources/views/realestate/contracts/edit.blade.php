@@ -477,6 +477,11 @@ function contractEditForm() {
         },
 
         init: function() {
+            // 分譲地の区画は、一覧に無い（取られた）区画を選ばない（断られて戻った画面。保存済みの区画は一覧に残るので、そのまま開いたときは外さない。
+            // 編集画面は区画を選んでも金額を入れないので、金額は触らない）
+            if (this.lotId !== '' && !this.lotsData.some(function(l) { return String(l.id) === String(this.lotId); }, this)) {
+                this.lotId = '';
+            }
             // 一覧に無い区画は選ばない（取られた区画で断られて戻った画面・古い画面で区画を替えて断られた編集。建売・注文住宅と同じ。
             // Ruling 11・14）。その区画が自動で入れた値のままの欄も空にする（値はサーバが autoLandAmount・autoCostAmount で渡す。I2）。
             // ⚠ 保存済みの区画は一覧に残る（今の区画は選べる）ので、そのまま開いたときは何も外さない

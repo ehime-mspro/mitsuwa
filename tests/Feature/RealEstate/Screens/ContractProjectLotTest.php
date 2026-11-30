@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests\Feature\RealEstate\Screens;
+
+use App\Models\HsProperty;
+use App\Models\ReContract;
+use App\Models\ReProject;
+use App\Models\ReProjectLot;
+
+/**
+ * 不動産の契約（分譲地）の画面で、ほかに取られた分譲地の区画を選ばせない（1 区画 1 件）。
+ * 区画の一覧（API・登録画面・編集画面）・保存の断り・断られて戻った画面を、描いた画面から送る往復で見る。
+ */
+class ContractProjectLotTest extends RealEstateScreenTestCase
+{
+    private const TAKEN_BY_PROPERTY = 'この区画（3号地）は建売物件「HS-002 田中の建売」に紐づいています。ほかの区画を選んでください。';
+
+    private ReProject $project;
+
+    /** @var array<int, ReProjectLot> 号地番号 => 区画 */
+    private array $lots = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->project = $this->project();
+        $this->lots[1] = $this->lot($this->project, 1, 10000000);
+        $this->lots[2] = $this->lot($this->project, 2, 11000000);
+        $this->lots[3] = $this->lot($this->project, 3, 12000000);
+        $this->lots[4] = $this->lot($this->project, 4, 13000000, 'negotiating');
+        $this->lots[5] = $this->lot($this->project, 5, 14000000, 'unsold');
+
+        // 区画 1: 契約あり（区画のステータスは販売中のまま＝紐付けで取られているかを決める）
+        $this->contractOn($this->lots[1]);
+        // 区画 2: 建売（契約なし）
+        $this->propertyOn($this->lots[2], 'HS-001', '平井の建売');
+    }
+
+    private function contractOn(ReProjectLot $lot): ReContract
+    {
+        return ReContract::create([
+            'department' => 'realestate', 'contract_type' => 'subdivision_lot', 'status' => 'contracted', 'contract_date' => '2026-09-01',
+            'property_name' => '平井分譲地', 'project_id' => $this->project->id, 'lot_id' => $lot->id, 'buyer_id' => $this->buyer()->id,
+            'contract_amount_land' => 10000000, 'cost_amount' => 8000000, 'created_by' => $this->user->id,
+        ]);
+    }
+
+    private function propertyOn(ReProjectLot $lot, string $code, string $name): HsProperty
+    {
+        return HsProperty::create([
+            'property_code' => $code, 'property_name' => $name, 'status' => 'design',
+            'land_source_type' => 'project_lot', 're_project_lot_id' => $lot->id,
+            'address' => '愛媛県松山市平井町1', 'created_by' => $this->user->id,
+        ]);
+    }
+
+    /** @return array<int, int> */
+    private function ids(int ...$numbers): array
+    {
+        return array_map(fn (int $n) => $this->lots[$n]->id, $numbers);
+    }
+
+    /** @return array<int, array{status: int, body: mixed}> 分譲地を選んだときに JS が叩く API 2 本の応答（順） */
+    private function projectResponses(): array
+    {
+        return [
+            $this->apiResponse(route('api.realestate.project-lots', $this->project)),
+            $this->apiResponse(route('api.realestate.project-lot-cost', $this->project)),
+        ];
+    }
+
+    /** 登録画面で分譲地の契約を選び、分譲地と区画を選ぶ（区画の一覧と原価は JS が API から取る） */
+    private function subdivisionForm(string $html, ReProjectLot $lot): array
+    {
+        return $this->browserForm($html, 'action="' . route('realestate.contracts.store') . '"', 'contractForm',
+            'data.contractType = "subdivision_lot"; data.onTypeChange(); data.projectId = "' . $this->project->id . '"; data.onProjectChange();
+             setImmediate(function () { data.lotId = "' . $lot->id . '"; data.onLotChange(); });', $this->projectResponses());
+    }
+
+    /**
+     * 区画 3 を選んで金額が自動で入った登録画面のフォームを組み、送る前に建売 HS-002 を区画 3 に付け、
+     * 買主と契約日を入れて送って、戻った画面を返す。
+     *
+     * @return array{0: string, 1: array} 戻った画面の HTML と、送ったフォーム
+     */
+    private function refusedRegistration(array $override = []): array
+    {
+        $url = route('realestate.contracts.create');
+        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[3]);
+        $this->assertSame([(string) $this->lots[3]->id, '12000000'], [$form['fields']['lot_id'], $form['fields']['contract_amount_land']]);
+
+        $this->propertyOn($this->lots[3], 'HS-002', '田中の建売');
+        $form = $this->fill($form, array_merge(['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01'], $override));
+
+        return [$this->landed($this->submit($form, $url)), $form];
+    }
+
+    public function test_the_project_lots_api_hides_taken_lots(): void
+    {
+        $response = $this->apiResponse(route('api.realestate.project-lots', $this->project));
+
+        $this->assertSame($this->ids(3, 4), array_map(fn ($row) => $row['id'], $response['body']));
+    }
+
+    public function test_the_registration_screen_offers_only_lots_nobody_holds(): void
+    {
+        $html = $this->htmlOf(route('realestate.contracts.create'));
+
+        $run = $this->driveAlpine($html, 'contractForm', 'contractForm()',
+            'data.contractType = "subdivision_lot"; data.onTypeChange(); data.projectId = "' . $this->project->id . '"; data.onProjectChange();',
+            $this->projectResponses(), evaluate: ['data.lots.map(function (l) { return l.id; })']);
+
+        $this->assertSame([$this->ids(3, 4)], $run['evaluated']);
+    }
+
+    public function test_registering_on_a_lot_taken_after_the_screen_opened_is_refused(): void
+    {
+        $before = ReContract::count();
+
+        [$html] = $this->refusedRegistration();
+
+        $this->assertErrorItem($html, self::TAKEN_BY_PROPERTY);
+        $this->assertSame($before, ReContract::count());
+    }
+
+    public function test_the_returned_screen_drops_the_taken_lot_and_its_auto_amount(): void
+    {
+        [$html, $sent] = $this->refusedRegistration();
+
+        $again = $this->browserForm($html, 'action="' . route('realestate.contracts.store') . '"', 'contractForm');
+
+        $this->assertSame('', $again['fields']['lot_id'] ?? '', '取られた区画が選ばれたまま戻っている');
+        $this->assertSame('', $again['fields']['contract_amount_land'] ?? '', '取られた区画が自動で入れた金額が残っている');
+        $this->assertSame($sent['fields']['cost_amount'], $again['fields']['cost_amount'] ?? null, '原価は送った値のままのはず');
+    }
+
+    public function test_a_typed_land_amount_survives_the_refusal(): void
+    {
+        [$html] = $this->refusedRegistration(['contract_amount_land' => '9990000']);
+
+        $this->assertErrorItem($html, self::TAKEN_BY_PROPERTY);
+        $again = $this->browserForm($html, 'action="' . route('realestate.contracts.store') . '"', 'contractForm');
+
+        $this->assertSame('9990000', $again['fields']['contract_amount_land']);
+    }
+
+    public function test_the_edit_screen_keeps_its_own_lot_even_if_taken_elsewhere(): void
+    {
+        $contract = ReContract::where('lot_id', $this->lots[1]->id)->firstOrFail();
+        $this->propertyOn($this->lots[1], 'HS-003', 'ほかの建売');
+        $url = route('realestate.contracts.edit', $contract);
+        $needle = 'action="' . route('realestate.contracts.update', $contract) . '"';
+        $html = $this->htmlOf($url);
+
+        $run = $this->driveAlpine($html, 'contractEditForm', 'contractEditForm()', '', evaluate: ['data.lotsData.map(function (l) { return l.id; })']);
+        $this->assertSame([$this->ids(1, 3, 4)], $run['evaluated']);
+
+        $form = $this->browserForm($html, $needle, 'contractEditForm');
+        $this->assertSame((string) $this->lots[1]->id, $form['fields']['lot_id']);
+        $form = $this->fill($form, ['memo' => '更新します']);
+
+        $after = $this->landed($this->submit($form, $url));
+
+        $this->assertFlash($after, 'success', '契約情報を更新しました。');
+        $this->assertSame($this->lots[1]->id, $contract->fresh()->lot_id);
+    }
+
+    public function test_the_edit_refuses_switching_to_a_taken_lot(): void
+    {
+        $contract = ReContract::where('lot_id', $this->lots[1]->id)->firstOrFail();
+        $url = route('realestate.contracts.edit', $contract);
+        $needle = 'action="' . route('realestate.contracts.update', $contract) . '"';
+
+        $form = $this->browserForm($this->htmlOf($url), $needle, 'contractEditForm');
+        $form = $this->fill($form, ['lot_id' => (string) $this->lots[2]->id]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, 'この区画（2号地）は建売物件「HS-001 平井の建売」に紐づいています。ほかの区画を選んでください。');
+        $this->assertSame($this->lots[1]->id, $contract->fresh()->lot_id);
+
+        $again = $this->browserForm($html, $needle, 'contractEditForm');
+        $this->assertSame('', $again['fields']['lot_id'] ?? '', '取られた区画が選ばれたまま戻っている');
+    }
+}

@@ -111,7 +111,7 @@
                                 <option :value="lot.id" :selected="String(lot.id) === String(lotId)" x-text="'区画' + lot.lot_number + (lot.selling_price ? '（' + Number(lot.selling_price).toLocaleString() + '円）' : '')"></option>
                             </template>
                         </select>
-                        <div class="fg-note">※ 販売中・商談中の区画のみ表示</div>
+                        <div class="fg-note">※ 販売中・商談中の区画のみ表示。ほかの契約・建売・注文住宅に紐づいた区画は出ません</div>
                     </div>
                 </div>
 
@@ -460,6 +460,8 @@ function contractForm() {
         projCost: null,
         // 入力エラーで戻ったときは、選んでいた分譲地の区画（サーバが描く。<option> は :selected で選び直す。Top trap #3）
         lots: @json($lots),
+        // 入力エラーで戻った画面で選んでいた分譲地の区画の販売価格（文字か null）。その区画が一覧に無い（取られた）とき、この値のままの土地の契約額を空にする
+        autoProjectLotLand: @json($projectLotPrice),
 
         isProcurement: function() {
             return this.contractType === 'procurement_land'
@@ -731,6 +733,12 @@ function contractForm() {
         },
 
         init: function() {
+            // 分譲地の区画も、一覧に無い区画（取られた区画で断られて戻った画面）は選ばず、
+            // その区画が自動で入れた土地の契約額のままの欄は空にする（手で打った値と原価は残す）
+            if (this.lotId !== '' && !this.lots.some(function(l) { return String(l.id) === String(this.lotId); }, this)) {
+                this.lotId = '';
+                if (this.autoProjectLotLand !== null && String(this.amountLand) === this.autoProjectLotLand) { this.amountLand = ''; }
+            }
             // 一覧に無い区画は選ばない（取られた区画で断られて戻った画面。建売・注文住宅と同じ。Ruling 11・14）。
             // その区画が自動で入れた値のままの欄も空にする（値はサーバが autoLandAmount・autoCostAmount で渡す。I2）
             if (this.procurementLotId !== '' && !this.selectedLot()) {
