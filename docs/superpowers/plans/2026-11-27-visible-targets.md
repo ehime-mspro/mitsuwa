@@ -436,3 +436,65 @@ DB・ルート・依存・新しい PHP クラスの変更は無い（`User` に
 ## 実測記録
 
 （実行しながら書き足す）
+
+### 実測記録 — Task 11 変異テスト（2026-11-30）
+
+- 土台: `b97749c2`（Task 10 の直しまで）。表 `specs_visible_targets.py`（43 通り）・実行役 `mutate_vt.py`（`mutate_bsb.py` を写し、編集に count・nth・regex、期待の理由に「全部を含む」のリストを足した）。どちらも worktree の `.claude/route-coverage-tools/mutate/`（git の外。Task 14 のあとで main repo の同じ場所へ写す）。結果は同じ場所の `results-visible-targets.json` / `.txt`、当て直しは `results-visible-targets-R2-R4.json` / `.txt`
+- 流したテスト（1 通りごと・`--log-junit`）: `tests/Feature/Housing/Screens`・`RealEstate/Screens`・`Tenant/Screens`・`Zeal`・`SidebarVisibleTargetsTest`・`DepartmentLinkTest`・`ChecksVisibleTargetsTest`・`VisibleTargetGateScanTest`・`Security/DepartmentAccessMiddlewareTest`・`Tenant/AreaBuildingGeocodeTest`・`Tenant/AreaBuildingMapTabTest`・`RealEstate/DeletionGuardTest`・`RealEstate/ProcurementLotPartsTest`・`DashboardControllerTest`（変異の無い状態で OK (1140 tests, 26862 assertions)・1 通り約 2 分）
+- 作法（Bug #44）: 流す前に表へ期待（落ちるテストのデータセットの名前まで・理由の文）を書いた → 1 通りずつ、作業ツリーが空 → 置き換え（当たる数を確かめる）→ `git diff --stat` が非空 → 流す → `git checkout --` → 作業ツリーが空。落ちたテストの組と理由の文を突き合わせた
+- 結果: **43 通り。1 回目は 41 MATCH・2 DIFF（どちらも期待の書き方の誤り）→ 表を直して当て直し、2 通りとも MATCH。穴は 0（テストは足していない）**。等価は 1（R5）
+- 期待の書き方の誤り:
+  - **R2**（JS の属性の中の route() も数える）: 本体（`test_every_narrow_target_is_behind_a_marker`）も落ちる見込みにしたが緑。使い捨ての探り（変異の前後で全ビューの送り先を書き出して比べた）で、増える送り先は 8 つ（`tenant/properties/show` の行の onclick 5・`tenant/units/show` 1・`transactions/index` 1・`housing/properties/index` の x-data 1）と読めない書き方 1 つ（`transactions/summary` の `url('/transactions?ym=' . …)`）。テナントの詳細のルートは部署の中で役割が狭くなく、`housing.contracts.create` は `$canEditStatus` の中、`transactions/*` はどの画面の木にも入らない＝狭いのに印の無い送り先は増えない。分かれ目は見本（コメント・`<script>`・JS の属性…）が守る
+  - **R4**（印の変数をたどらない）: `test_samples_read_includes` も落ちた（読み込みの見本の 17 行目が `@php` の印の変数）。書き漏らし
+- 分かったこと（直していない・記録だけ）:
+  - **JS の属性の送り先は走査の外**（`ScansVisibleTargets` の説明に「数えない」と書いてある形）。今の実物には JS で開く送り先が 8 つあり（行のクリック 7・x-data 1）、どれも狭くないか印の中。行のクリックで狭いルートを開く形を足しても、走査は止めない（画面ごとの回帰テストだけが止める）
+  - V9f（`$canOpenRealEstate` をいつも true）: 走査は `$can…` の名前を信じるので緑。画面の回帰テスト（住宅事業だけの管理者の 2 データ）だけが止める
+  - V5b（プラン変更・退会のボタンの役割の条件）: ボタンは小窓を開くだけで送り先を持たないので、走査には見えない。画面の回帰テストだけが止める（送り先の小窓は V5c で走査も止める）
+  - R5（下限の確かめを外す）は今の数では等価。R5b（走査が空振り）は下限が止め、R5c（空振り＋下限なし）でも古い分類の確かめ（`VARIABLE_TARGETS` の行が当たらない）が止める
+  - V12（マスター設定を戻す）は 26 本が落ちる（サイドバーのテストのほかの 25 本＝経営層で開く画面のテストと走査が、どれも `/admin/settings` に当たるルートが無いとして止める）
+
+| ID | 変異 | 期待（落ちるテスト） | 1 回目 | 当て直し |
+|---|---|---|---|---|
+| C0 | カナリア: サイドバーの 1 つ目の「経営試算表」の文字を「マスター設定」に変える | 1 本: SidebarVisibleTargetsTest::test_there_is_no_master_settings_link | MATCH（1/1） |  |
+| V1 | #1 建売の一覧の「新規登録」の @if を外す | 2 本: VisibleTargetsTest::test_list_create_buttons_follow_the_role・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V2 | #2 注文住宅の一覧の「新規登録」の @if を外す | 2 本: VisibleTargetsTest::test_list_create_buttons_follow_the_role・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V3 | #3 契約管理の「新規契約登録」のドロップダウンの @if を外す | 2 本: VisibleTargetsTest::test_list_create_buttons_follow_the_role・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V4a | #4 空の物件選択の「建売物件を新規登録」の @if を外す | 2 本: VisibleTargetsTest::test_empty_building_picker_hides_the_create_button_from_staff・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V4b | #4 物件選択の「この物件で契約登録」の @if を外す | 2 本: VisibleTargetsTest::test_building_picker_hides_the_contract_button_from_staff・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V5a | #5 ZEAL の会員の詳細の「編集」の @if を外す | 2 本: VisibleTargetsTest::test_member_show_buttons_follow_the_role・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V5b | #5 ZEAL の会員の詳細の「プラン変更」「退会処理」のボタンの役割の条件を外す | 1 本: VisibleTargetsTest::test_member_show_buttons_follow_the_role | MATCH（1/1） |  |
+| V5c | #5 ZEAL の会員の詳細の小窓（プラン変更・退会）の @if を外す | 2 本: VisibleTargetsTest::test_member_show_buttons_follow_the_role・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V6a | #6 サイドバー（展開）の経営試算表の @if を外す | 3 本: SidebarVisibleTargetsTest::test_simulation_link_follows_the_role・VisibleTargetsTest::test_member_show_buttons_follow_the_role・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V6b | #6 サイドバー（引き出し）の経営試算表の @if を外す | 3 本: SidebarVisibleTargetsTest::test_simulation_link_follows_the_role・VisibleTargetsTest::test_member_show_buttons_follow_the_role・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V7 | #7 試算表の一覧の「項目マスター」のリンクの @if を外す | 2 本: VisibleTargetsTest::test_simulation_index_links_the_item_master_only_for_executives・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V8 | #8 アンケートの編集の削除のフォームの @if を外す | 3 本: VisibleTargetsTest::test_survey_edit_shows_delete_only_to_executives ×2・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V9a | #9 建売の詳細の土地元を素の <a> に戻す | 3 本: VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×2・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V9b | #9 建売の登録・編集のフォームの土地元を素の <a> に戻す | 3 本: VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×2・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V9c | #9 注文住宅の詳細の土地元を素の <a> に戻す | 3 本: VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×2・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V9d | #9 注文住宅の登録・編集のフォームの土地元を素の <a> に戻す | 3 本: VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×2・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V9e | #9 契約一覧から開く注文住宅の契約の詳細の土地元を素の <a> に戻す | 3 本: VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×2・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V9f | #9 注文住宅の契約の編集の $canOpenRealEstate をいつも true に（走査は $can… の名前を信じる＝死角） | 2 本: VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×2 | MATCH（2/2） |  |
+| V9g | #9 注文住宅の契約の編集の URL の表を組む @if を外す | 2 本: VisibleTargetsTest::test_contract_edit_has_no_land_urls_for_outsiders・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V10a | #10 区画の表の「紐づいているもの」を素の <a> に戻す | 2 本: VisibleTargetsTest::test_lot_owners_link_to_housing_only_for_housing_members・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V10b | #10 削除できない理由の一覧を素の <a> に戻す | 3 本: VisibleTargetsTest::test_lot_owners_link_to_housing_only_for_housing_members・VisibleTargetsTest::test_project_blockers_link_to_housing_only_for_housing_members・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（3/3） |  |
+| V10c | #10 DeletionBlockers の建売の部署を realestate に | 3 本: VisibleTargetsTest::test_blocker_items_carry_their_department・VisibleTargetsTest::test_lot_owners_link_to_housing_only_for_housing_members・VisibleTargetsTest::test_project_blockers_link_to_housing_only_for_housing_members | MATCH（3/3） |  |
+| V11 | #11 テナントダッシュボードのビルのカードの @if を外す | 2 本: VisibleTargetsTest::test_building_cards_link_only_for_tenant_members・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| V12 | #12 サイドバー（展開）にマスター設定を戻す | 26 本: VisibleTargetsTest::test_list_create_buttons_follow_the_role ×3・VisibleTargetsTest::test_survey_edit_shows_delete_only_to_executives ×2・VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×14・VisibleTargetsTest::test_lot_owners_link_to_housing_only_for_housing_members・VisibleTargetsTest::test_building_cards_link_only_for_tenant_members・VisibleTargetsTest::test_customer_delete_modal_is_only_for_executives・VisibleTargetsTest::test_member_show_buttons_follow_the_role・VisibleTargetsTest::test_simulation_index_links_the_item_master_only_for_executives・SidebarVisibleTargetsTest::test_there_is_no_master_settings_link・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（26/26） |  |
+| M1 | 不動産の契約の詳細の成約の小窓から役割の条件を外す | 2 本: VisibleTargetsTest::test_contract_close_modal_is_not_rendered_for_staff・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| M2 | テナントの顧客の詳細の削除の小窓から役割の条件を外す | 2 本: VisibleTargetsTest::test_customer_delete_modal_is_only_for_executives・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| M2b | テナントの顧客の詳細の削除の小窓から契約の条件を外す | 1 本: CustomerScreensTest::test_a_customer_with_a_contract_is_not_deleted | MATCH（1/1） |  |
+| U1 | canAccessDepartment() から経営層を通す分岐を外す | 18 本: DepartmentLinkTest::test_executive_can_access_every_department_without_rows・VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×12・VisibleTargetsTest::test_lot_owners_link_to_housing_only_for_housing_members・VisibleTargetsTest::test_building_cards_link_only_for_tenant_members・DeletionGuardTest::test_project_show_lists_blockers_and_disables_delete・ProcurementLotScreensTest::test_the_table_shows_what_is_linked・ProcurementLotLinkScreensTest::test_adding_a_lot_links_the_only_contract_without_a_lot | MATCH（18/18） |  |
+| C1 | 部品をいつも <a> に（@if(true)） | 13 本: DepartmentLinkTest::test_link_renders_plain_text_for_outsiders・VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×10・VisibleTargetsTest::test_lot_owners_link_to_housing_only_for_housing_members・VisibleTargetsTest::test_project_blockers_link_to_housing_only_for_housing_members | MATCH（13/13） |  |
+| C2 | 部品をいつも <span> に（@if(false)） | 28 本: DepartmentLinkTest::test_link_renders_an_anchor_for_members・DepartmentLinkTest::test_link_accepts_a_comma_list・VisibleTargetsTest::test_land_links_open_only_for_realestate_members ×20・VisibleTargetsTest::test_lot_owners_link_to_housing_only_for_housing_members ×2・VisibleTargetsTest::test_project_blockers_link_to_housing_only_for_housing_members・DeletionGuardTest::test_project_show_lists_blockers_and_disables_delete・ProcurementLotScreensTest::test_the_table_shows_what_is_linked・ProcurementLotLinkScreensTest::test_adding_a_lot_links_the_only_contract_without_a_lot | MATCH（28/28） |  |
+| C3 | 部品の <span> に属性（class など）を渡す | 1 本: DepartmentLinkTest::test_link_renders_plain_text_for_outsiders | MATCH（1/1） |  |
+| S1 | S1 経営層だけの印で部署の狭さを満たす決まりを外す | 2 本: VisibleTargetGateScanTest::test_samples_require_markers・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| S2 | S2 印の語から ApprovalMenu::unreadNotices を外す | 2 本: VisibleTargetGateScanTest::test_samples_read_targets・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（2/2） |  |
+| S3 | S3 周辺ビル調査の一覧の座標の一括取得から $canEdit を外す（2 か所） | 1 本: VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（1/1） |  |
+| S4 | S4 注文住宅の契約の編集の URL の表を @php の中の PHP の if に戻す（Task 6 の形） | 1 本: VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（1/1） |  |
+| R1 | 走査: @php の中を PHP として数えない | 1 本: VisibleTargetGateScanTest::test_samples_read_targets | MATCH（1/1） |  |
+| R2 | 走査: JS の属性の中の route() も送り先に数える | 1 本: VisibleTargetGateScanTest::test_samples_read_targets | DIFF（1/2） | MATCH（1/1） |
+| R3 | 走査: <x-department-link> の部署と送り先の部署の突き合わせを外す | 1 本: VisibleTargetGateScanTest::test_samples_require_markers | MATCH（1/1） |  |
+| R4 | 走査: 印の変数をたどらない | 5 本: VisibleTargetGateScanTest::test_samples_read_targets ×2・VisibleTargetGateScanTest::test_samples_read_marker_variables・VisibleTargetGateScanTest::test_samples_read_includes・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | DIFF（5/4） | MATCH（5/5） |
+| R5 | 走査: 下限（MIN）の確かめを外す（今の走査は下限を超えるので等価の見込み） | 0 本: （落ちない＝等価） | MATCH（0/0） |  |
+| R5b | 走査: targetsIn が送り先を 1 つも返さない（空振り） | 14 本: VisibleTargetGateScanTest::test_samples_read_targets ×13・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（14/14） |  |
+| R5c | 走査: 空振り＋下限の確かめを外す（古い分類の確かめが代わりに止めるか） | 14 本: VisibleTargetGateScanTest::test_samples_read_targets ×13・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（14/14） |  |
