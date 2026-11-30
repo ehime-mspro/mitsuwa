@@ -332,11 +332,14 @@
     $contractDateValue = old('contract_date', $hsCustomOrder->contract_date?->format('Y-m-d') ?? '');
 
     // 紐付け先のURLマップ（@json() に集約計算を入れず、ここで純粋な配列を構築）
-    // 不動産に入れない人（住宅事業だけの人）には空にする（行き先が 403 になる。JS は空なら「→ …を開く」を出さない）
+    // 不動産に入れない人（住宅事業だけの人）には空にする（行き先が 403 になる。JS は空なら「→ …を開く」を出さない）。
+    // 組むのは下の Blade の @if の中（VisibleTargetGateScanTest は @php の中の PHP の if を読まない）
     $canOpenRealEstate = auth()->user()->canAccessDepartment('realestate');
     $procurementUrls = [];
     $projectLotUrls = [];
-    if ($canOpenRealEstate) {
+@endphp
+@if(auth()->user()->canAccessDepartment('realestate'))
+    @php
         foreach ($procurements as $p) {
             $procurementUrls[$p->id] = route('realestate.procurements.show', $p);
         }
@@ -344,8 +347,8 @@
             $project = $lot->project;
             $projectLotUrls[$lot->id] = $project ? route('realestate.projects.show', $project) : '#';
         }
-    }
-@endphp
+    @endphp
+@endif
 
 {{-- ⚠ 属性の中の値は Js::from で渡す（引用符の中に直に書くと ' で文字列が閉じ、末尾の \ で画面の JS が止まる。H3 / Bug #76） --}}
 <div class="hc-edit-wrapper" x-data="customOrderEditForm({
