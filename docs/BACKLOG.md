@@ -7749,6 +7749,95 @@ Bug #137 の直しのあとに残った「番号だけを出す保存の Ajax 8 
 
 ⚠ `origin/13.x` への push は反映のときはしていない。
 
+## ✅ 分譲地の区画にも「1 区画 1 件」を入れる（Bug #153）— 本番未反映
+
+設計書: @docs/superpowers/specs/2026-11-30-project-lot-claims-design.md
+実装計画（変異テスト・実ブラウザの実測記録つき）: @docs/superpowers/plans/2026-11-30-project-lot-claims.md
+
+利用者の依頼（2026-11-30・引き継ぎの「次に着手できる作業」の 1・案 A）で、土地の区画（Bug #146 まで）と同じ「1 つの区画に付けられるのは 1 件だけ」を、分譲地の区画にも入れた（docs/RULES.md の Bug #153）。
+Bug #147 の範囲外に残した「分譲地の区画を 2 つの建売が共有していると、片方の削除で販売中に戻る」も、新しくは作れなくなった（ほぼ同時の 2 つの保存を除く）。
+作業場所 `.claude/worktrees/project-lot-claims`・枝 `project-lot-claims`（13.x = `0b2d57a8` から）。**DB 変更・ルート変更・依存の変更は無し。新しい PHP クラスが 1 つ**（`App\Support\ProjectLotClaims`。本番反映では main repo の cwd で `composer dump-autoload --no-dev --optimize` が要る）。
+
+### 直す前（2026-11-30 にコードを読んで確かめた）
+
+| 区画を付ける画面 | 選べる区画 | 保存のときの確かめ |
+|---|---|---|
+| 不動産の契約（分譲地）の登録・編集（`RealEstate\ReContractController`・`lotOptions()`・区画の API） | 区画のステータスが販売中・商談中（＋編集は今の区画） | `lot_id` が `exists:re_project_lots,id` だけ |
+| 建売の登録（`Housing\PropertyController`・`initialLotSelection()`・区画の API） | ほかの建売が使っている区画だけを外す（`lotIdsUsedByProperties()`。API は `exclude_hs=1`） | `re_project_lot_id` が `exists` だけ（更新も同じ） |
+| 注文住宅の登録・編集（`Housing\CustomOrderController`・同じ API を `exclude_hs` なしで） | 何も外さない | `exists` だけ |
+| 注文住宅の一覧の小窓（`updateStatus()`） | — | 「契約」へ進めても分譲地の区画を見ない（土地の区画だけ見ている） |
+| 契約一覧から開く注文住宅の契約の編集（`HsContractListController`） | すべての分譲地のすべての区画 | `exists` だけ |
+
+- 同じ区画に 2 件以上を付けられ、片方を消すと区画が「販売中」に戻る（もう片方はまだ区画を持っているのに）
+- 普通の画面で起きる形: 契約前の建売が持つ区画は「販売中」のままなので、不動産の契約の登録画面の選択肢に出て、選んで保存も通る（同じ区画が二重に売れる）
+
+本番（2026-11-30 の読み取り・利用者の承認のうえ）:
+
+| 見たこと | 結果 |
+|---|---|
+| 分譲地の区画 | 47 件（成約 11・販売中 22・未販売 14）／分譲地 17 件 |
+| 紐付け | 不動産の契約 3（どれも分譲地の種別）・建売 13・注文住宅 2（2 件とも契約以降）。紐付いた区画 18 |
+| 取る側が 2 件以上付いている区画 | **0 件**（本番のデータの手直しは要らない） |
+| ステータスと紐付けの食い違い | 成約なのに取る側が無い 0・取る側（契約・契約のある建売・契約以降の注文住宅）があるのに成約でない 0 |
+| 契約前の建売 | 7 件が区画を「販売中」のまま持つ（この 7 区画は、直す前の不動産の契約の画面で選べた。直したあとは出ない） |
+| `laravel.log` | Nov 18 01:45（3333 行）のまま |
+
+### 決めたこと
+
+| 決めたこと | 誰が |
+|---|---|
+| 分譲地の区画用の小さな判定のクラスを新しく作り、選択肢と保存の経路をすべて通す（案 A）。土地のクラスを広げる案 B・保存の断りだけ足す案 C は採らなかった | 利用者（2026-11-30） |
+| 区画を取るのは、不動産の契約（種別を問わない）・建売（契約の前から）・契約以降の注文住宅。見積り以前の注文住宅は取らない（同じ区画に何件でも付けたままにできる。取られた区画を新しく選ぶ・変えるのは断る）。取られているかは紐付けで決め、ステータスでは決めない。今の区画のままの保存は、ほかにも取られていても断らない（Bug #130）。断りの文は土地の区画と同じ | 設計書（利用者が承認） |
+| 断られて戻った画面では、取られた区画を選んだままにしない。不動産の契約は、その区画が自動で入れた土地の契約金額のままの欄だけ空にする（手で打った金額と原価は残す）。建売・注文住宅はその区画から土地原価を計算しない（土地の区画の Ruling 11・14 にそろえる） | 設計書の「こちらの判断」 |
+| 区画の id の規則に `integer` を足す（Ruling 3。不動産の契約の `lot_id`・建売と注文住宅の `re_project_lot_id`。契約一覧から開く注文住宅の契約の編集はもとから付いていた）。`refusal()` は区画の id を `integer` の規則と同じ読み方で読む（`'+3'` は Ruling 5・JSON の本文の float と true は Ruling 6）。区画がその分譲地のものかを確かめる `exists` は範囲外のまま（ほかの分譲地の区画を選んでも、その区画の取り手で断るので 1 区画 1 件はすり抜けない） | 自動のセキュリティ点検の指摘を受けて（作る途中で決めた） |
+| 不動産の契約の登録画面の区画の注記は、すでにある注記に 1 文足す（Ruling 2）・原価をそのまま残すことのテストは、原価が 0 でない分譲地で見る（Ruling 4） | 作る途中で決めた |
+
+### 直したこと
+
+| 区分 | 実装内容 |
+|------|---------|
+| 判定のクラス（新規） | `App\Support\ProjectLotClaims`（すべて static）: `takenLotIds()`（取られている区画の id）・`takerLabel()`（取っているものの名前。`DeletionBlockers::assemble()` と同じ形＝契約「…（… 様）」・建売物件「HS-… …」・注文住宅「CO-… …」）・`excludedLotIds()`（選択肢から外す区画。今の区画は残す）・`refusal()`（保存の断り。「新しく選んだ・変えた」か `$selfTakes` のときだけ）・`housingSelection()`（住宅事業の登録・編集画面の初めの値）。持ち主の「今」は保存済みの値（`getRawOriginal()`）で読む。列名の違い（契約は `lot_id`・住宅事業は `re_project_lot_id`）はクラスの中で吸収する。断りの文は `ProcurementLotClaims::TAKEN` と同じ |
+| 不動産の契約 | `ReContractController::lotOptions()` が取られた区画を外す（今の区画は残す。販売中・商談中の絞り込みは今のまま）。区画の API も同じ一覧（今の契約は渡さない＝今と同じ）。`lot_id` を `required\|integer\|exists`。`validateContract()` の `after()` で断る。入力エラーで戻った画面用に、選んでいた区画の販売価格（`projectLotPrice()`）を渡す |
+| 建売 | `PropertyController` の `lotIdsUsedByProperties()`・`initialLotSelection()` を消して `housingSelection()`・`excludedLotIds()` に。区画の API（`projectLots()`）はいつも取られた区画を外し、今の持ち主を `current_property_id`・`current_custom_order_id`（新しく足した）で受ける（`ownerFromQuery()`。数字の文字だけ読む＝Bug #97）。`exclude_hs` は使わない。`re_project_lot_id` に `integer`・保存の断り（`$selfTakes` は false） |
+| 注文住宅 | `CustomOrderController` の `initialLotSelection()` を消して `housingSelection()` に。`re_project_lot_id` に `integer`・保存の断り（`$selfTakes` は土地の区画と同じ＝保存するステータスが契約以降で、土地が固定されていない）。一覧の小窓は、土地の区画の確かめのあとに分譲地の区画の確かめ（422 の `message`） |
+| 契約一覧から開く注文住宅の契約の編集 | `HsContractListController::editCustomOrder()` が取られた区画を外し（今の区画は残す）、選んでいる区画は一覧にあるときだけ（`$projectLotId`）。`updateCustomOrder()` の保存の断り（この画面はステータスを変えないので `$selfTakes` は false） |
+| 画面 | `realestate/contracts/create`（区画の注記に「ほかの契約・建売・注文住宅に紐づいた区画は出ません」・`init()` で一覧に無い区画と、その区画が自動で入れた土地の契約金額を外す）・`realestate/contracts/edit`（`init()` で一覧に無い区画を外す）・`housing/properties/_form`（API の URL から `exclude_hs` を外す・選んでいる区画は `housingSelection()` の `lotId`）・`housing/custom-orders/_form`（同じ・編集画面は API に `current_custom_order_id`）・`housing/contracts/edit-custom-order`（`$projectLotId`） |
+| テスト | 新規 `tests/Feature/RealEstate/ProjectLotClaimsTest.php`（13 メソッド）・`tests/Feature/RealEstate/Screens/ContractProjectLotTest.php`（10）・`tests/Feature/Housing/Screens/ProjectLotPropertyTest.php`（8）・`ProjectLotCustomOrderTest.php`（16）。書き直し 2 本: `PropertyScreensTest`（建売の登録画面の API の URL から `exclude_hs` を外した）・`JsEmbeddingTest`（契約一覧から開く注文住宅の契約の編集で、一覧に無い区画を選ばなくなったので、Bug #76 の守り〈`'` と `\` を JS に渡す〉は仕入れ案件の番号で見る）。5851 → **5907 tests / 71742 assertions green**（PHP 8.3・`--display-phpunit-deprecations` で警告なし・4 分 03 秒・183.50 MB） |
+
+- 変えないこと: 土地の区画の判定（`ProcurementLotClaims`・`HousingProcurementLots` は `git diff 13.x` が空）・区画のステータスの連動・区画の削除の歯止め（`DeletionBlockers`）・建売の契約の画面・契約済みの建売・注文住宅の土地が読み取り専用であること（Bug #142）・決裁の画面・DB
+
+### 検証
+
+- 足したテストは、守りのテスト（今の区画のままの保存・見積りどうしの共有・直しすぎを止める）を除き、直す前のコードで狙った理由（判定のクラスが無い・取られた区画が選択肢や API に出る・取られた区画で保存が通る・`'+3'`・`'3.0'` がすり抜ける・小窓が 200）で赤を確かめてから直した
+- 守りのテスト: 今の区画がほかにも取られている食い違いのデータでも、何も変えずに保存でき、選択肢にも今の区画が残る（不動産の契約の編集・建売の編集・契約一覧から開く注文住宅の契約の編集。注文住宅の編集画面は、同じ区画に建売と注文住宅を付けたデータで画面を開く既存の `LandCostAutoTest` が止める＝変異 K4・K5 で落ちた）・見積りの注文住宅どうしは同じ空いた区画を付けられる・すでに契約の注文住宅を一覧の小窓で「着工」へ進めるのは、区画がほかにも取られていても断らない・住宅事業の区画の API に壊れた持ち主の番号（`current_property_id=abc`・`current_custom_order_id[]=1`・無い番号）を送っても 200
+- 全件 **OK (5907 tests, 71742 assertions)**（`b94302a9`）／ コンパイル済みビュー **329 本 / INVALID 0**
+- 変異 31 通り（カナリアを含む・不動産と住宅事業のテスト 1264 本で流した・実行役は作業場所の `.claude/route-coverage-tools/mutate/mutate_plc.py`・結果は `results-project-lot-claims.*`。どれも git の外）: 1 回目は 29 通りが期待どおり・2 通り（K4 `excludedLotIds()` が今の区画を残さない・K5 `refusal()` の「変えた」をいつも真に）は、表に書いていない `LandCostAutoTest` の 4 本も落ちた（同じ区画に建売と注文住宅を付けた食い違いのデータで画面を開くテストで、変異の効き方として正しい）＝期待の書き漏れ → 期待を足して 2 通りだけ当て直し、すべて期待どおり。**穴は 0・等価は 0**（テストは足していない）。表は計画の「実測記録 — Task 6」
+  - ⚠ K3（`takers()` が自分を除かない）は画面のテストでは落ちない（保存で断るときは、自分はまだ新しい区画を DB で持っていない）。単体のテスト 2 本だけが止める
+  - ⚠ H2（API が `current_custom_order_id` を読まない）は建売の画面のテスト 1 本だけが止める
+- 実ブラウザ（アプリ内のブラウザ・使い捨ての SQLite の写し）: 4 つの確認すべて期待どおり — 3 つの登録画面（不動産の契約・建売・注文住宅）で分譲地を選ぶと区画の選択肢は空いた 3 号地だけ ／ 不動産の契約で 3 号地を選び（土地の契約額と原価が自動で入る）、送る前に建売を 3 号地に付けてから送ると、全文の断り「この区画（3号地）は建売物件「HS-902 田中の建売」に紐づいています。ほかの区画を選んでください。」・区画は未選択・土地の契約額は空・原価はそのまま・契約は増えない ／ 注文住宅の一覧の小窓で、建売に取られた区画の見積りを「契約」へ進めると alert で同じ形の断り・見積りのまま ／ 375px と 1440px で `main` の横スクロール 0（8 通り）・断りの文は入力エラーの枠の中・コンソールのエラーは意図した 422 の 1 件だけ。表は計画の「実測記録 — Task 7」
+- Task ごとに別の担当が点検した。Important が出たのは 2 つの Task で、どれも直した: Task 1（土地の列を読まないことのアサートを、外部キーで断られるか試さずに落としていた）・Task 5（`JsEmbeddingTest` の書き換えでこの画面の Bug #76 の守りが無くなっていた・「選択肢にも今の区画が残る」がこの画面で固定されていなかった）
+- 自動のセキュリティ点検が 3 回、区画の id の書き方（`'3.0'`・`'+3'`・JSON の本文の `3.0` と `true`）で 1 区画 1 件の確かめをすり抜ける形を見つけ、3 回とも直した（Ruling 3・5・6。docs/RULES.md の Bug #153）
+
+### 範囲外（気づいたが直していない）
+
+- **同じ `'+3'` の形の差は、土地の区画の `ProcurementLotClaims::refusal()`（`digits()` で読む）にもある見込み**（13.x にすでにある・未実測。この作業では土地のクラスを 1 行も変えていない）→ 別の作業として利用者に伝える
+- 設計書の範囲外: 保存のときに区画のステータスを確かめること（未販売の区画を手で組んだ送信で選べる。今と同じ）・不動産の契約の区画がその分譲地のものか確かめること・不動産の契約の編集画面で分譲地を選び直して元に戻すと今の区画が選択肢に出ない（API が今の契約を知らない）・ほぼ同時の 2 つの保存（ロック・`re_contracts.lot_id` の一意の索引は足さない。順に届けば断る）・分譲地の区画の表に「紐づいているもの」を出すこと
+- テストの小さなこと: H2 を止めるのは 1 本だけ（注文住宅の編集画面の API のテストは送った URL を見るだけで、その中の「区画 4 がある」は区画 4 が見積りにしか付いていないので素の API でも出る＝何も見ていない）・K3 は単体のテスト 2 本だけ・土地の種別に誤りがあるとき分譲地の区画の断りを出さない守りは、契約一覧から開く注文住宅の契約の編集だけテストで固定（建売・注文住宅の画面は無い）・`projectLotPrice()` の「ほかの分譲地の区画」「価格が空」の枝と、登録画面の注記の 1 文を見るテストが無い・`housingSelection()` のテストに「今の区画がほかにも取られている」形と分譲地が無い区画の形が無い・住宅事業の区画の API のテストのデータに契約の取り手が無い・戻った画面のテストの一部が `?? ''` で欄が無くても通る形・テストの手助けが既存のテストの写し（`subdivisionForm()`・`registrationForm()`・`storeNeedle()`・`contractEditFormOf()`・`readyForContractEdit()`）
+- コードの小さなこと: `digits()`・`contractedOrderStatuses()` が土地のクラスの写し（将来の共通化の候補）・`ownerFromQuery()` は `current_property_id=abc` を `current_custom_order_id` へ落とし、無い番号は落とさない（手で組んだ URL だけ）・`projectLots()` の docblock が新しい 2 つの持ち主の引数を書いていない・`ReContractController` のコメントが「Task 2」を指す・`CustomOrderController::updateStatus()` のコメントが「土地の区画を取る」のまま・区画が一覧にあるかの判定が不動産の契約の登録・編集の `init()` に 1 回ずつ手書き・`(string) $selectedLot` が配列を `ShapeCheckingValidator` が外すことに頼る・`! errors()->has('re_project_lot_id')` の守りは `refusal()` が null を返すので重ね
+- 画面の小さなこと: 開いたあとで区画の販売価格が変わると、古い自動の金額が残る（土地の区画の `procurementLotAuto` と同じ作り・まれ）・土地が読み取り専用の画面でも JS の区画の値は `old()` から作るので、手で組んだ送信で断られて戻ると hidden の保存済みの値と食い違う（表示だけ。建売の編集画面は直す前も同じ食い違い）
+
+### 本番反映の手順
+
+**DB 変更・ルート変更・依存の変更は無い**（SQL は流さない）。**新しいクラスがあるので `composer dump-autoload` が要る**。どの段も利用者の言葉で承認を取ってから。
+
+1. 反映の前: `git merge-base --is-ancestor 13.x project-lot-claims` と `ListAgents` で、13.x が進んでいないこと・13.x を動かすほかの会話が無いことを確かめる。進んでいれば枝へ取り込んで全件を流し直す
+2. 本番の読み取り（承認のうえ）: 変わる 9 本（コントローラ 4・ビュー 5）の md5 が今の 13.x と一致・新しいクラス `app/Support/ProjectLotClaims.php` が無い・`laravel.log` が「Nov 18 01:45（3333 行）のまま」・取る側（契約・建売・契約以降の注文住宅）が 2 件以上付いた分譲地の区画が 0 件
+3. `ExitWorktree(keep)` → main repo で `git checkout 13.x && git merge --ff-only project-lot-claims` → main repo の cwd で `composer dump-autoload --no-dev --optimize`（`ProjectLotClaims` が表に入り、作業場所のパスが 0・`vendor/bin/phpunit` が無い）
+4. `./deploy.sh`（新しい Tailwind のクラスは足していないので、CSS の名前は変わらない見込み）
+5. 反映の後の読み取り: 送ったファイル（アプリ 10 本と読み込みの表 2 本）の md5 が手元と一致・変えた PHP の `php -l`・コンパイル済みビューの lint（本番は手元の 329 本＋残っている `components/app-layout` の 1 本）・`laravel.log` に反映のあとのエラーが無い
+6. 記録（この節に「本番反映」の表・見出しを「本番反映済み」に）。push は「push して」と言われたときだけ
+7. 作業場所を消す前に、作業場所の `.claude/route-coverage-tools/mutate/` の `mutate_plc.py`・`results-project-lot-claims*`（git の外）を main repo の同じ場所へ写す
+
 ## バックログ完了状況
 
 優先度 1〜5 のすべてのバックログ項目が本番稼働中。周辺ビル調査は第1段（2026-08-17）・
@@ -7952,6 +8041,8 @@ lint（INVALID 0）と、ログイン済みの実 Chrome での目視まで確�
 **買主の画面で押せないボタンを出さない（2026-11-27・Bug #96 の追記）は 2026-11-27 に本番反映済み**（上の節。`13.x` = `594eef98`〈反映のときは push していない〉・本番の 2 本が手元と md5 で一致・本番のビュー 329 本の lint〈INVALID 0〉・`laravel.log` は Nov 18 01:45 のまま。買主の画面〈住宅事業・不動産で共用〉の新規登録・編集・アンケートを追加・アンケートの詳細と編集を経営層・管理者にだけ、削除・アンケートの削除・不動産の案内の設問管理のリンクを経営層にだけ出す〈ルートと同じ判定〉。全件 5728 本・変異 15 通り・実ブラウザ・最後の点検〈マージしてよい〉で確認。DB 変更・新しいクラス・ルートの変更なし＝本番反映は `./deploy.sh` だけ）。
 
 **押せないボタン・リンクを全件で出さない（2026-11-27〜30・Bug #152・#96 の追記）は 2026-11-30 に本番反映済み**（上の節。`13.x` = `f261e928`〈反映のときは push していない〉・本番の 25 本が手元と md5 で一致・本番のビュー 330 本の lint〈INVALID 0〉・`laravel.log` は Nov 18 01:45 のまま。全件のテストが描いた画面を役割・部署ごとの利用者で描き直して測り、使えない人に出ていた 12 件〈住宅事業の一覧・物件選択の登録のボタン・ZEAL の会員の詳細の編集など・サイドバーの経営試算表・試算表の案内のリンク・アンケートの削除・部署をまたぐリンク 3 種・ルートの無い「マスター設定」〉と空の画面のボタンを直した。部署をまたぐリンクは入れない人には文字だけ〈`<x-department-link>`・`User::canAccessDepartment()`〉。使えない人に送り先を出していないかを走査 `VisibleTargetGateScanTest` が全ビューで止める。全件 5851 本・ビュー 329 本の lint〈INVALID 0〉・変異 43 通り〈穴 0〉・実ブラウザで確認・最後の点検〈直してからマージ → Minor 4 つを直した〉。DB 変更・新しいクラス・ルートの変更なし＝本番反映は `./deploy.sh` だけ）。
+
+**分譲地の区画にも「1 区画 1 件」を入れる（2026-11-30・Bug #153）は実装を終え、本番未反映**（上の節。枝 `project-lot-claims`〈13.x = `0b2d57a8` から〉。1 つの分譲地の区画に付けられるのを、不動産の契約・建売〈契約の前から〉・契約以降の注文住宅のうち 1 件にし、取られた区画はどの画面の選択肢にも出さず、新しく選ぶ・付け替える・「契約」へ進めるときに断る〈今の区画のままの保存は断らない・見積りの注文住宅は取らない〉。判定は新しいクラス `App\Support\ProjectLotClaims` の 1 か所。区画の id の書き方〈`'3.0'`・`'+3'`・JSON の本文の float と true〉ですり抜ける形を自動のセキュリティ点検が 3 回見つけ、`integer` の規則と判定の読み方をそろえて直した。全件 5907 本・ビュー 329 本の lint〈INVALID 0〉・変異 31 通り〈穴 0〉・実ブラウザで確認。本番の重なりは 0 件。DB 変更なし・新しいクラスが 1 つ＝本番反映は main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`）。
 
 その他の新規要件は別途追記する。
 
