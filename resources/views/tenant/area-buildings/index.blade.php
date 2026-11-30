@@ -95,7 +95,9 @@
          ⚠ 表タブが読むのは Geocoder だけで `new google.maps.Map()` は実行しない＝課金ゼロ。
             課金されるのは地図の生成と、実際に叩いた geocode() だけ（設計書 §7）。
          回帰テスト: AreaBuildingMapTabTest::test_the_maps_api_is_loaded_at_most_once_per_page --}}
-    @if($pendingGeocodeCount > 0 && ! $isMap)
+    {{-- 一括取得の送り先は管理者以上（role:executive,manager）。一般担当にはコントローラが 0 を渡すが、送り先と同じ判定で包む
+         （VisibleTargetGateScanTest が印を見る） --}}
+    @if($canEdit && $pendingGeocodeCount > 0 && ! $isMap)
         <div class="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
             <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                 {{-- ⚠ 読み込み待ちで disabled にしない。Maps が読めない環境で「押せず理由も出ない」
@@ -245,7 +247,7 @@
 
 {{-- ⚠ 条件は上の UI ブロックと必ず同じにすること。片方だけ残すと
      「ボタンが無いのに Maps を読む」か「ボタンはあるが Geocoder が用意されない」になる --}}
-@if($pendingGeocodeCount > 0 && ! $isMap)
+@if($canEdit && $pendingGeocodeCount > 0 && ! $isMap)
 @push('scripts')
 <script>
 // 座標一括取得。地図は生成しない（Geocoder だけ使う。設計 6.0）
