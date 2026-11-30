@@ -195,40 +195,9 @@ class VisibleTargetGateScanTest extends TestCase
         ]];
         // ⚠ GET だけでなく、ビューを描くすべての方式のルートを画面にする（取込の確認画面は POST の preview が描く）
         foreach ($routes as $route) {
-            $label = $route->getName() ?? implode('|', $route->methods()) . ' ' . $route->uri();
-            $uses = $route->getAction('uses');
-            if ($uses instanceof \Closure) {
-                $function = new \ReflectionFunction($uses);
-                $read = self::viewsRenderedBy(self::linesOf($function->getFileName(), $function->getStartLine(), $function->getEndLine()), null);
-                if ($read['views'] !== [] || $read['unreadable'] !== []) {
-                    $unreadable[] = "{$label}: view( を持つクロージャのルート";
-                }
-
-                continue;
-            }
-            if (! is_string($uses) || ! str_contains($uses, '@')) {
-                $unreadable[] = "{$label}: アクションを読めない";
-
-                continue;
-            }
-            [$class, $method] = explode('@', $uses, 2);
-            $reflection = new \ReflectionMethod($class, $method);
-            $department = self::pageDepartment($route);
-            $read = self::viewsRenderedBy(self::linesOf($reflection->getFileName(), $reflection->getStartLine(), $reflection->getEndLine()), $department);
-            foreach ($read['unreadable'] as $problem) {
-                $unreadable[] = "{$label}（{$uses}）: {$problem}";
-            }
-            foreach ($read['views'] as $view) {
-                if (str_starts_with($view, 'approvals/')) {
-                    continue;
-                }
-                if (! isset($views[$view])) {
-                    $unreadable[] = "{$label}（{$uses}）: 描くビュー {$view} が無い";
-
-                    continue;
-                }
-                $pages[] = ['name' => $label, 'view' => $view, 'gate' => self::gateOf($route), 'department' => $department];
-            }
+            $read = self::routePages($route, $views);
+            array_push($pages, ...$read['pages']);
+            array_push($unreadable, ...$read['unreadable']);
         }
 
         $count = array_fill_keys(array_keys(self::MIN), 0);
@@ -542,6 +511,28 @@ class VisibleTargetGateScanTest extends TestCase
                     '@if($user->isManagerOrAbove())',
                     "<a href=\"{{ route('e9.x') }}\">",
                     '@endif',
+                    '@if($user->isExecutive() > 0)',
+                    "<a href=\"{{ route('e10.x') }}\">",
+                    '@endif',
+                    '@if($user->isExecutive() < 1)',
+                    "<a href=\"{{ route('e11.x') }}\">",
+                    '@endif',
+                    '@if($user->isExecutive() XOR $x)',
+                    "<a href=\"{{ route('e12.x') }}\">",
+                    '@endif',
+                    // 同じ名前への代入のどれかが経営層だけでなければ役割の印にとどめる。すべてなら経営層だけのまま
+                    '@php $show = $user->isExecutive(); $show = $show || $user->isManagerOrAbove(); @endphp',
+                    '@php $maybe = $user->isExecutive(); if ($x) { $maybe = true; } @endphp',
+                    '@php $only = $user->isExecutive(); $only = auth()->user()->role->isExecutive(); @endphp',
+                    '@if($show)',
+                    "<a href=\"{{ route('e13.x') }}\">",
+                    '@endif',
+                    '@if($maybe)',
+                    "<a href=\"{{ route('e14.x') }}\">",
+                    '@endif',
+                    '@if($only)',
+                    "<a href=\"{{ route('e15.x') }}\">",
+                    '@endif',
                 ]),
                 null,
                 [
@@ -554,6 +545,12 @@ class VisibleTargetGateScanTest extends TestCase
                     self::t('e7.x', 22, ['role']),
                     self::t('e8.x', 25, ['role']),
                     self::t('e9.x', 28, ['role']),
+                    self::t('e10.x', 31, ['role']),
+                    self::t('e11.x', 34, ['role']),
+                    self::t('e12.x', 37, ['role']),
+                    self::t('e13.x', 43, ['role']),
+                    self::t('e14.x', 46, ['role']),
+                    self::t('e15.x', 49, ['role', 'executive']),
                 ],
                 [],
             ],
@@ -886,6 +883,7 @@ class VisibleTargetGateScanTest extends TestCase
             '@if($canSee)',                                                                        // 16
             "    @include('a.can')",                                                               // 17
             '@endif',                                                                              // 18
+            "@each('a.item', \$items, 'item')",                                                    // 19
         ]));
 
         $this->assertSame([
@@ -898,7 +896,7 @@ class VisibleTargetGateScanTest extends TestCase
             ['view' => 'a/double.blade.php', 'line' => 14, 'markers' => []],
             ['view' => 'a/can.blade.php', 'line' => 17, 'markers' => ['role', 'executive', 'department', 'approval']],
         ], $read['includes'], '3 行目の三項演算は両方・4〜7 行目は @if の印・17 行目は @php の印の変数');
-        $this->assertSame([10, 11, 12, 13], array_column($read['unreadable'], 'line'), json_encode($read['unreadable'], JSON_UNESCAPED_UNICODE));
+        $this->assertSame([10, 11, 12, 13, 19], array_column($read['unreadable'], 'line'), json_encode($read['unreadable'], JSON_UNESCAPED_UNICODE));
     }
 
     public function test_samples_walk_trees_with_inherited_markers(): void
@@ -965,6 +963,32 @@ class VisibleTargetGateScanTest extends TestCase
         $this->assertSame('housing', self::pageDepartment($this->sampleRoute('housing/x', [], 'tenant')), 'URL の先頭が先');
     }
 
+    public function test_samples_read_route_pages(): void
+    {
+        $route = $this->app['router']->getRoutes()->getByName('tenant.area-buildings.index');
+
+        $read = self::routePages($route, ['tenant/area-buildings/index.blade.php' => '']);
+        $this->assertSame([], $read['unreadable']);
+        $this->assertSame([['tenant.area-buildings.index', 'tenant/area-buildings/index.blade.php', 'tenant']], array_map(
+            fn (array $page) => [$page['name'], $page['view'], $page['department']],
+            $read['pages'],
+        ), 'コントローラのメソッドが描くビューが画面になる');
+
+        $missing = self::routePages($route, []);
+        $this->assertSame([], $missing['pages']);
+        $this->assertCount(1, $missing['unreadable']);
+        $this->assertStringContainsString('描くビュー tenant/area-buildings/index.blade.php が無い', $missing['unreadable'][0]);
+
+        $renders = (new Route(['GET'], 'probe/renders', fn () => view('a.b')))->name('probe.renders');
+        $this->assertSame(['pages' => [], 'unreadable' => ['probe.renders: view( を持つクロージャのルート']], self::routePages($renders, ['a/b.blade.php' => '']));
+
+        $plain = (new Route(['GET'], 'probe/plain', fn () => redirect('/')))->name('probe.plain');
+        $this->assertSame(['pages' => [], 'unreadable' => []], self::routePages($plain, []), 'view( の無いクロージャは画面でも読めない書き方でもない');
+
+        $array = (new Route(['GET'], 'probe/array', fn () => null))->name('probe.array')->setAction(['uses' => ['Foo', 'bar'], 'as' => 'probe.array']);
+        $this->assertSame(['pages' => [], 'unreadable' => ['probe.array: アクションを読めない']], self::routePages($array, []));
+    }
+
     // ---------- 見本の組み立て ----------
 
     /** @return array{route: ?string, url: ?string, expression: ?string, line: int, markers: list<string>, departmentLink: ?list<string>} */
@@ -1004,6 +1028,52 @@ class VisibleTargetGateScanTest extends TestCase
         ksort($views);
 
         return $views;
+    }
+
+    /**
+     * ルートが描く画面（ルートのアクションのメソッドの本体の view(）。`approvals/` のビューは外す。描くビューが無い・アクションを
+     * 読めない・view( を持つクロージャは unreadable（クロージャは部署も門も読み手に読ませないので推測しない）。
+     * ⚠ ルートのアクションでない手助けのメソッドが描くビューは画面に数えない（今は ScheduleStepController@ganttHtml だけ。
+     *   そのビューはほかの画面の木に入る）。
+     *
+     * @param  array<string, string>  $views  scannedViews()
+     * @return array{pages: list<array{name: string, view: string, gate: array, department: ?string}>, unreadable: list<string>}
+     */
+    private static function routePages(Route $route, array $views): array
+    {
+        $label = $route->getName() ?? implode('|', $route->methods()) . ' ' . $route->uri();
+        $uses = $route->getAction('uses');
+        if ($uses instanceof \Closure) {
+            $function = new \ReflectionFunction($uses);
+            $read = self::viewsRenderedBy(self::linesOf($function->getFileName(), $function->getStartLine(), $function->getEndLine()), null);
+
+            return ['pages' => [], 'unreadable' => $read['views'] !== [] || $read['unreadable'] !== [] ? ["{$label}: view( を持つクロージャのルート"] : []];
+        }
+        if (! is_string($uses) || ! str_contains($uses, '@')) {
+            return ['pages' => [], 'unreadable' => ["{$label}: アクションを読めない"]];
+        }
+        [$class, $method] = explode('@', $uses, 2);
+        $reflection = new \ReflectionMethod($class, $method);
+        $department = self::pageDepartment($route);
+        $read = self::viewsRenderedBy(self::linesOf($reflection->getFileName(), $reflection->getStartLine(), $reflection->getEndLine()), $department);
+        $pages = [];
+        $unreadable = [];
+        foreach ($read['unreadable'] as $problem) {
+            $unreadable[] = "{$label}（{$uses}）: {$problem}";
+        }
+        foreach ($read['views'] as $view) {
+            if (str_starts_with($view, 'approvals/')) {
+                continue;
+            }
+            if (! isset($views[$view])) {
+                $unreadable[] = "{$label}（{$uses}）: 描くビュー {$view} が無い";
+
+                continue;
+            }
+            $pages[] = ['name' => $label, 'view' => $view, 'gate' => self::gateOf($route), 'department' => $department];
+        }
+
+        return ['pages' => $pages, 'unreadable' => $unreadable];
     }
 
     /**

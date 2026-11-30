@@ -24,8 +24,11 @@ use PhpToken;
  *   同じ式の中で部署の印と `||` で並ぶ isExecutive は役割の印に数えない（`&&` なら数える）。
  * ⚠ 経営層だけの印（executive）: `@if` の最初の枝の条件が isExecutive（`&&` でほかの条件と並ぶのも可）なら、役割の印に加えて
  *   executive を返す。経営層はどの部署の門も通る（CheckDepartmentAccess）ので、部署の狭さも満たす（missingMarkers）。
- *   式に `||`・`or`・`!`・比較・`?` があるとき、`@unless`・`@elseif`・`@else` の枝では役割の印にとどめる（経営層だけとは限らない）。
+ *   式に `||`・`or`・`xor`・`!`・比較（`==`・`<`・`>`）・`?` があるとき、`@unless`・`@elseif`・`@else` の枝、同じ名前の変数への
+ *   代入のどれかが経営層だけでないとき（`$show = $show || …`・`if ($x) { $show = true; }`）は役割の印にとどめる（経営層だけとは限らない）。
  *   isManagerOrAbove と `$can…` の変数は経営層だけの印にならない（`$can…` は名前で全種類に数えるが、executive は代入の式から来たときだけ）。
+ *   ⚠ 死角: 関数で包んだ否定（`empty($user->isExecutive())`・`in_array(…)` の中など）は見分けず、経営層だけの印のまま数える。
+ *   ⚠ `<x-department-link :department="式">` の部署は読めないので、その中の送り先は部署でいつも落ちる（安全側。変数の href は分類表で扱う）。
  * ⚠ `@php … @endphp` のかたまりは Blade と同じ正規表現（BladeCompiler::storePhpBlocks）で読む。Blade と同じく、`@php(…)` の
  *   あとに `@endphp` があると、そこまでを 1 つのかたまりにする。
  * ⚠ 読めない書き方は推測せず unreadable として返す（呼ぶ側が落とす。全件分類。Top trap #13）。
@@ -48,7 +51,7 @@ trait ScansVisibleTargets
 
     /**
      * 出し分けの印の語（計画で決めたこと 6）。isExecutive は内部で executive として持ち、部署の判定に入る形と、経営層だけとは
-     * 限らない形（`||`・`!` など）を見分けてから、executive のまま残すか role にする。
+     * 限らない形（式の演算子・枝・代入。冒頭の ⚠。関数で包んだ否定は見分けない）を見分けてから、executive のまま残すか role にする。
      * ApprovalMenu::unreadNotices は pendingCount と同じく LaunchState::opensFor で決まる（使えない人には null）
      */
     private const VISIBLE_MARKER_WORDS = [
@@ -539,8 +542,18 @@ trait ScansVisibleTargets
         $variables = [];
         for ($round = 0; $round < 50; $round++) {
             $next = [];
+            $everyExecutive = [];
             foreach ($assignments as [$name, $expression]) {
-                $next[$name] = ($next[$name] ?? []) + self::visibleExpressionKinds($expression, $variables);
+                $found = self::visibleExpressionKinds($expression, $variables);
+                $next[$name] = ($next[$name] ?? []) + $found;
+                $everyExecutive[$name] = ($everyExecutive[$name] ?? true) && isset($found['executive']);
+            }
+            // 経営層だけの印は、その名前へのすべての代入が経営層だけのときに残す（ほかの種類は和で数える）。
+            // `$show = $user->isExecutive(); $show = $show || …;` や `if ($x) { $show = true; }` は経営層だけとは限らない
+            foreach ($next as $name => $kinds) {
+                if (! $everyExecutive[$name]) {
+                    $next[$name] = self::visibleNotOnlyExecutive($kinds);
+                }
             }
             $next = array_map(function (array $kinds) {
                 $kinds = array_keys($kinds);
