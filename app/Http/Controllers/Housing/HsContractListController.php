@@ -327,7 +327,8 @@ class HsContractListController extends Controller
         $projectLots = $allProjectLots->reject(fn (ReProjectLot $lot) => in_array((int) $lot->id, $excluded, true))->values();
         // 選んでいる区画（入力エラーで戻ったら選んでいた区画）。一覧に無い区画は選ばない
         $selectedLot = old('re_project_lot_id', $hsCustomOrder->re_project_lot_id);
-        $projectLotId = $projectLots->contains(fn (ReProjectLot $lot) => (string) $lot->id === (string) $selectedLot) ? (string) $selectedLot : '';
+        $selectedLot = is_scalar($selectedLot) ? (string) $selectedLot : '';
+        $projectLotId = $projectLots->contains(fn (ReProjectLot $lot) => (string) $lot->id === $selectedLot) ? $selectedLot : '';
 
         // 土地の区画の選択の初めの値（入力エラーで戻ったら選んでいた区画。一覧に無い区画は選ばない。決めたこと 4・8・Ruling 11）
         $procurementLotSelection = HousingProcurementLots::initialSelection(
