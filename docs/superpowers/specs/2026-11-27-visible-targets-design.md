@@ -108,6 +108,7 @@
    - `route("{$department}.…")`（名前を変数で組む形。その画面を描くルートの部署で置き換える）
    - `url('/パス')`（パスをルートに当てる）
    ただし `<script>` の中と、JS の属性（`x-data`・`x-init`・`x-on:*`・`@*`・`on*` など）の中は数えない。フォームの `action` は送る方式（`method` と `@method`）で、ほかは GET で当てる
+   （⚠ 実装は計画で決めたこと 7 のとおり: `route('名前')` は名前で 1 つに決まるルートで見て、`url('/パス')` は GET のルートに当てる＝方式は読まない。POST だけのパスを `url()` で書くと「ルートが無い」で落ちる＝安全側）
 4. **狭い送り先**: 画面を開ける人のうち、送り先の門で断られる人がいる送り先。役割・部署・`approval.admin`・`approval.launched` を見る
 5. **出し分けの印**: 狭い送り先は、次のどれかでなければ落とす
    - `@if`・`@elseif`・`@unless` の中で、条件に役割の判定（`isExecutive()`・`isManagerOrAbove()`・`isApprovalAdmin()`）か部署の判定（`canAccessDepartment(`・`belongsToDepartment(`）か、`$can…` の変数があるもの
