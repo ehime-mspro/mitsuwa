@@ -28,6 +28,7 @@ use PhpToken;
  *   代入のどれかが経営層だけでないとき（`$show = $show || …`・`if ($x) { $show = true; }`）は役割の印にとどめる（経営層だけとは限らない）。
  *   isManagerOrAbove と `$can…` の変数は経営層だけの印にならない（`$can…` は名前で全種類に数えるが、executive は代入の式から来たときだけ）。
  *   ⚠ 死角: 関数で包んだ否定（`empty($user->isExecutive())`・`in_array(…)` の中など）は見分けず、経営層だけの印のまま数える。
+ *   ⚠ 死角: ビットの演算子 `|`・`^`（`isExecutive() | $x`）は VISIBLE_NOT_ONLY_EXECUTIVE が見ないので、経営層だけの印のまま数える（今の実物は 0 件）。
  *   ⚠ `<x-department-link :department="式">` の部署は読めないので、その中の送り先は部署でいつも落ちる（安全側。変数の href は分類表で扱う）。
  * ⚠ `@php … @endphp` のかたまりは Blade と同じ正規表現（BladeCompiler::storePhpBlocks）で読む。Blade と同じく、`@php(…)` の
  *   あとに `@endphp` があると、そこまでを 1 つのかたまりにする。
