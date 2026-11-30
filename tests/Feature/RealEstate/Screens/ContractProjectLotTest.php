@@ -231,4 +231,24 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
         $again = $this->browserForm($html, $needle, 'contractEditForm');
         $this->assertSame('', $again['fields']['lot_id'] ?? '', '取られた区画が選ばれたまま戻っている');
     }
+
+    public function test_a_json_true_lot_id_still_moves_the_lot_statuses(): void
+    {
+        // 区画 1（id 1）を空け、契約を区画 3 に付け替える。手で組んだ JSON の true は 1 として通る（integer・exists）
+        ReContract::where('lot_id', $this->lots[1]->id)->delete();
+        $this->assertSame(1, (int) $this->lots[1]->id, '前提: true が指す区画は id 1');
+        $contract = $this->contractOn($this->lots[3]);
+        $this->lots[3]->update(['status' => 'sold']);
+        $url = route('realestate.contracts.edit', $contract);
+        $form = $this->browserForm($this->htmlOf($url), 'action="' . route('realestate.contracts.update', $contract) . '"', 'contractEditForm');
+
+        $body = str_replace('"lot_id":"' . $this->lots[3]->id . '"', '"lot_id":true', json_encode($form['fields']));
+        $this->assertStringContainsString('"lot_id":true', $body);
+        $response = $this->actingAs($this->user)->call('PUT', $form['action'], [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body);
+
+        $response->assertRedirect(route('realestate.contracts.show', $contract));
+        $this->assertSame(1, (int) $contract->fresh()->lot_id);
+        $this->assertSame('on_sale', $this->lots[3]->fresh()->status->value, '旧の区画が販売中に戻っていない');
+        $this->assertSame('sold', $this->lots[1]->fresh()->status->value, '新しい区画が成約になっていない');
+    }
 }

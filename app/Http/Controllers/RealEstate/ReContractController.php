@@ -922,6 +922,11 @@ class ReContractController extends Controller
             $validated['procurement_lot_id'] = isset($validated['procurement_lot_id']) ? (int) $validated['procurement_lot_id'] : null;
         }
 
+        // 分譲地の区画 id は整数にそろえる（手で組んだ送信の true などで、あとの緩い比べが狂わないように）
+        if (isset($validated['lot_id'])) {
+            $validated['lot_id'] = (int) filter_var($validated['lot_id'], FILTER_VALIDATE_INT);
+        }
+
         // tax_rate は NOT NULL DEFAULT 10.00。欄を持たない種別でも必ず値を入れる
         $validated['tax_rate'] = $validated['tax_rate'] ?? Settings::taxRate();
 

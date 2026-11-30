@@ -469,7 +469,7 @@ class HsContractListController extends Controller
             } else {
                 // 自社土地（分譲地区画 or 仕入れ案件）
                 if ($sourceType === HousingLandSourceType::ProjectLot->value) {
-                    $data['re_project_lot_id'] = $validated['re_project_lot_id'] ?? null;
+                    $data['re_project_lot_id'] = isset($validated['re_project_lot_id']) ? (int) filter_var($validated['re_project_lot_id'], FILTER_VALIDATE_INT) : null;
                     $data['re_procurement_id'] = null;
                     $data['re_procurement_lot_id'] = null;
                 } elseif ($sourceType === HousingLandSourceType::Procurement->value) {

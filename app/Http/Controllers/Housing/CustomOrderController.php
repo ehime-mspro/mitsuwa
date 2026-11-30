@@ -525,6 +525,8 @@ class CustomOrderController extends Controller
         $sourceType = $validated['land_source_type'] ?? null;
 
         if ($sourceType === HousingLandSourceType::ProjectLot->value) {
+            // 手で組んだ送信の true などで緩い比べが狂わないよう、整数にそろえる
+            $validated['re_project_lot_id'] = isset($validated['re_project_lot_id']) ? (int) filter_var($validated['re_project_lot_id'], FILTER_VALIDATE_INT) : null;
             $validated['re_procurement_id'] = null;
             $validated['re_procurement_lot_id'] = null;
         } elseif ($sourceType === HousingLandSourceType::Procurement->value) {
