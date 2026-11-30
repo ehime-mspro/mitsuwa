@@ -16,6 +16,7 @@ use App\Support\HousingLandCost;
 use App\Support\HousingProcurementLots;
 use App\Support\JapanTime;
 use App\Support\ProcurementLotClaims;
+use App\Support\ProjectLotClaims;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -320,7 +321,13 @@ class HsContractListController extends Controller
 
         // 仕入れ案件 / 分譲地区画リスト（プルダウン選択用）。仕入れ案件は、全区画がほかに取られた土地を出さない（今の仕入れ案件は残す。Ruling 8）
         $procurements = HousingProcurementLots::offered(ReProcurement::orderBy('procurement_code')->get(), $hsCustomOrder);
-        $projectLots = ReProjectLot::with('project')->orderBy('id')->get();
+        // 分譲地の区画は、ほかに取られた区画を出さない（今の区画は残す。1 区画 1 件）
+        $allProjectLots = ReProjectLot::with('project')->orderBy('id')->get();
+        $excluded = ProjectLotClaims::excludedLotIds($allProjectLots->pluck('project_id')->unique()->values()->all(), $hsCustomOrder);
+        $projectLots = $allProjectLots->reject(fn (ReProjectLot $lot) => in_array((int) $lot->id, $excluded, true))->values();
+        // 選んでいる区画（入力エラーで戻ったら選んでいた区画）。一覧に無い区画は選ばない
+        $selectedLot = old('re_project_lot_id', $hsCustomOrder->re_project_lot_id);
+        $projectLotId = $projectLots->contains(fn (ReProjectLot $lot) => (string) $lot->id === (string) $selectedLot) ? (string) $selectedLot : '';
 
         // 土地の区画の選択の初めの値（入力エラーで戻ったら選んでいた区画。一覧に無い区画は選ばない。決めたこと 4・8・Ruling 11）
         $procurementLotSelection = HousingProcurementLots::initialSelection(
@@ -331,7 +338,7 @@ class HsContractListController extends Controller
             $hsCustomOrder->re_procurement_id, $hsCustomOrder->re_procurement_lot_id);
 
         return view('housing.contracts.edit-custom-order', compact(
-            'hsCustomOrder', 'staffUsers', 'buyers', 'procurements', 'projectLots', 'procurementLotSelection', 'computedLandCost'
+            'hsCustomOrder', 'staffUsers', 'buyers', 'procurements', 'projectLots', 'projectLotId', 'procurementLotSelection', 'computedLandCost'
         ));
     }
 
@@ -400,6 +407,17 @@ class HsContractListController extends Controller
         ])->after(function ($validator) use ($hsCustomOrder, $request, $isProcurement) {
             if ($hsCustomOrder->refusesLandChange($request->all())) {
                 $validator->errors()->add('land_source_type', HsCustomOrder::LAND_LOCKED_BY_CONTRACT);
+            }
+
+            // 分譲地の区画も 1 区画 1 件。この画面はステータスを変えないので、今の区画のままの保存は断らない（Bug #130）。
+            // ⚠ 土地の確かめの早い return より前に置く
+            if ($request->input('land_source_type') === HousingLandSourceType::ProjectLot->value
+                && ! $validator->errors()->has('re_project_lot_id')
+                && ! $validator->errors()->has('land_source_type')) {
+                $projectRefusal = ProjectLotClaims::refusal($request->input('re_project_lot_id'), $hsCustomOrder, false);
+                if ($projectRefusal !== null) {
+                    $validator->errors()->add('re_project_lot_id', $projectRefusal);
+                }
             }
 
             // 区画を取れるのは 1 件だけ（設計書 §5.3）。この画面はステータスを変えないので、この保存で区画を取ることは無い

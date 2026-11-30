@@ -319,7 +319,8 @@
         ? ($hsCustomOrder->land_source_type?->value ?? '')
         : old('land_source_type', $hsCustomOrder->land_source_type?->value ?? 'procurement');
     $isLandCostManualValue = (bool) old('is_land_cost_manual', $hsCustomOrder->is_land_cost_manual);
-    $reProjectLotIdValue = old('re_project_lot_id', $hsCustomOrder->re_project_lot_id);
+    // 分譲地の区画の選択の初めの値（コントローラが決める。ほかに取られて一覧に無い区画は選ばない）
+    $reProjectLotIdValue = $projectLotId;
     $reProcurementIdValue = old('re_procurement_id', $hsCustomOrder->re_procurement_id);
     // 土地の区画（コントローラが作る。区画の一覧はサーバが描く。一覧に無い区画は選ばない。決めたこと 8・Ruling 11）
     $reProcurementLotIdValue = (string) ($procurementLotSelection['lotId'] ?? '');

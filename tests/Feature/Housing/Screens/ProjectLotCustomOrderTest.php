@@ -230,4 +230,103 @@ class ProjectLotCustomOrderTest extends HousingScreenTestCase
         $this->assertSame((string) $this->project->id, (string) $again['run']['state']['selectedProjectId'], '分譲地の選択が戻っていない');
         $this->assertNotContains($this->lots[5]->id, array_map(fn ($row) => $row['id'], $again['run']['state']['lots']));
     }
+
+    // ============================================================
+    // 契約一覧から開く注文住宅の契約の編集
+    // ============================================================
+
+    /** 契約の編集の画面が保存に要る項目（契約日・金額）を持たせる */
+    private function readyForContractEdit(HsCustomOrder $order): HsCustomOrder
+    {
+        $order->update(['contract_date' => '2026-09-10', 'building_contract_price' => 25000000, 'building_cost' => 20000000, 'land_cost' => 5000000, 'is_land_cost_manual' => false]);
+
+        return $order->fresh();
+    }
+
+    private function contractEditFormOf(HsCustomOrder $order, ?string $html = null): array
+    {
+        return $this->composedForm($html ?? $this->htmlOf(route('housing.contracts.edit-custom-order', $order)),
+            route('housing.contracts.update-custom-order', $order), 'customOrderEditForm', null, ['datePicker' => '', 'buyerSelect' => '']);
+    }
+
+    /** 契約の編集の分譲地区画の選択欄の選択肢の値（先頭の空欄を含む） */
+    private function contractLotOptionValues(string $html): array
+    {
+        $this->assertSame(1, preg_match('/<select name="re_project_lot_id"[^>]*>(.*?)<\/select>/su', $html, $m), '契約の編集に分譲地区画の選択欄が無い');
+        preg_match_all('/<option value="(\d*)"/u', $m[1], $values);
+
+        return $values[1];
+    }
+
+    public function test_the_contract_edit_offers_only_free_lots_and_the_current_one(): void
+    {
+        $order = $this->readyForContractEdit($this->order);
+
+        $values = $this->contractLotOptionValues($this->htmlOf(route('housing.contracts.edit-custom-order', $order)));
+
+        $this->assertSame(array_map('strval', array_merge([''], $this->ids(3, 4, 5))), $values);
+    }
+
+    public function test_the_contract_edit_refuses_a_taken_lot(): void
+    {
+        $order = $this->readyForContractEdit($this->order);
+        $url = route('housing.contracts.edit-custom-order', $order);
+        $form = $this->fill($this->contractEditFormOf($order), ['re_project_lot_id' => (string) $this->lots[2]->id]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, $this->taken(2, '建売物件「HS-001 平井 建売 1」'));
+        $this->assertSame($this->lots[4]->id, $order->fresh()->re_project_lot_id);
+        $again = $this->contractEditFormOf($order, $html);
+        $this->assertArrayHasKey('re_project_lot_id', $again['fields']);
+        $this->assertSame('', $again['fields']['re_project_lot_id'], '取られた区画が選ばれたまま戻っている');
+    }
+
+    #[DataProvider('spellings')]
+    public function test_a_hand_made_contract_edit_with_a_spelling_trick_does_not_slip_through(string $format, string $expected): void
+    {
+        $order = $this->readyForContractEdit($this->order);
+        $url = route('housing.contracts.edit-custom-order', $order);
+        $form = $this->fill($this->contractEditFormOf($order), ['re_project_lot_id' => sprintf($format, $this->lots[2]->id)]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, $expected === 'taken'
+            ? $this->taken(2, '建売物件「HS-001 平井 建売 1」')
+            : trans('validation.integer', ['attribute' => '区画']));
+        $this->assertSame($this->lots[4]->id, $order->fresh()->re_project_lot_id);
+    }
+
+    public function test_the_contract_edit_keeps_a_held_lot_even_if_taken_elsewhere(): void
+    {
+        $held = $this->readyForContractEdit($this->customOrder([
+            'order_code' => 'CO-002', 'status' => 'contracted',
+            'land_source_type' => 'project_lot', 're_project_lot_id' => $this->lots[3]->id,
+        ]));
+        $this->takeByProperty(3);
+        $url = route('housing.contracts.edit-custom-order', $held);
+
+        $html = $this->landed($this->submit($this->contractEditFormOf($held), $url));
+
+        $this->assertFlash($html, 'success', '契約を更新しました。');
+        $this->assertSame($this->lots[3]->id, $held->fresh()->re_project_lot_id);
+        // 契約済みの土地は読み取り専用（選択欄は無く、保存済みの区画を hidden で送る）
+        $this->assertSame((string) $this->lots[3]->id, $this->contractEditFormOf($held->fresh())['fields']['re_project_lot_id'] ?? null);
+    }
+
+    public function test_a_locked_contract_edit_shows_only_the_lock_error_not_the_taken_sentence(): void
+    {
+        $held = $this->readyForContractEdit($this->customOrder([
+            'order_code' => 'CO-002', 'status' => 'contracted',
+            'land_source_type' => 'project_lot', 're_project_lot_id' => $this->lots[3]->id,
+        ]));
+        $url = route('housing.contracts.edit-custom-order', $held);
+        $form = $this->fill($this->contractEditFormOf($held), ['re_project_lot_id' => (string) $this->lots[2]->id]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, HsCustomOrder::LAND_LOCKED_BY_CONTRACT);
+        $this->assertStringNotContainsString(e($this->taken(2, '建売物件「HS-001 平井 建売 1」')), $html, '契約済みで土地を変えられない保存に、取られた区画の断りも並んでいる');
+        $this->assertSame($this->lots[3]->id, $held->fresh()->re_project_lot_id);
+    }
 }

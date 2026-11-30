@@ -77,6 +77,7 @@ class JsEmbeddingTest extends HousingScreenTestCase
         $html = $this->htmlOf($url);
 
         $run = $this->driveAlpine($html, 'customOrderEditForm', $this->xData($html, 'customOrderEditForm'), '', [], true, ['landSourceType', 'reProjectLotId']);
-        $this->assertSame(['project_lot', "1'\\"], $run['evaluated'], '入力エラーで戻った値が画面の JS に元の文字のまま渡らない');
+        // 区画の一覧に無い値（手で組んだ送信）は選ばない（1 区画 1 件。コントローラが空にする）。画面の JS は壊れず組み立てられる
+        $this->assertSame(['project_lot', ''], $run['evaluated'], '入力エラーで戻った値で画面の JS が壊れる／一覧に無い区画を選んでいる');
     }
 }
