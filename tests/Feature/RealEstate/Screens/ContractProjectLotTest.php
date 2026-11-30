@@ -87,13 +87,20 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
     private function refusedRegistration(array $override = []): array
     {
         $url = route('realestate.contracts.create');
-        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[3]);
+        $form = $this->takenLotForm($override);
+
+        return [$this->landed($this->submit($form, $url)), $form];
+    }
+
+    /** 区画 3 を選んで金額が自動で入った登録画面のフォームを組み、送る前に建売 HS-002 を区画 3 に付け、買主と契約日を入れたもの */
+    private function takenLotForm(array $override = []): array
+    {
+        $form = $this->subdivisionForm($this->htmlOf(route('realestate.contracts.create')), $this->lots[3]);
         $this->assertSame([(string) $this->lots[3]->id, '12000000'], [$form['fields']['lot_id'], $form['fields']['contract_amount_land']]);
 
         $this->propertyOn($this->lots[3], 'HS-002', '田中の建売');
-        $form = $this->fill($form, array_merge(['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01'], $override));
 
-        return [$this->landed($this->submit($form, $url)), $form];
+        return $this->fill($form, array_merge(['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01'], $override));
     }
 
     public function test_the_project_lots_api_hides_taken_lots(): void
@@ -148,6 +155,21 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
 
         $this->assertSame('9990000', $again['fields']['contract_amount_land']);
         $this->assertSame('1800000', $again['fields']['cost_amount'] ?? null, '戻った画面で原価が変わっている');
+    }
+
+    public function test_a_json_float_lot_id_cannot_bypass_the_claim_check(): void
+    {
+        $before = ReContract::count();
+        $form = $this->takenLotForm();
+
+        // PHP の json_encode は 3.0 を 3 と書くので、本文は文字で組む（手で組んだ JSON が送る「3.0」の型は float）
+        $body = str_replace('"lot_id":"' . $this->lots[3]->id . '"', '"lot_id":' . $this->lots[3]->id . '.0', json_encode($form['fields']));
+        $this->assertStringContainsString('"lot_id":' . $this->lots[3]->id . '.0', $body);
+        $response = $this->actingAs($this->user)->call('POST', $form['action'], [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body);
+
+        $response->assertStatus(422);
+        $this->assertSame(self::TAKEN_BY_PROPERTY, $response->json('errors.lot_id.0'));
+        $this->assertSame($before, ReContract::count(), '取られた区画に 2 件目の契約が保存された');
     }
 
     public function test_a_plus_signed_lot_id_cannot_bypass_the_claim_check(): void

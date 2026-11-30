@@ -193,17 +193,14 @@ final class ProjectLotClaims
     }
 
     /**
-     * 保存の入力チェックの 'integer' の規則（filter_var の FILTER_VALIDATE_INT）が整数として通す値を id に読む。
-     * digits() と違い「+3」や前後の空白つきも読む（検証を通った値が、この確認をすり抜けないように。'exists' も DB が数として比べて通す）。
-     * 「3.0」・配列・小数・空・数字でない文字は null（integer の規則が断る）。
+     * 保存の入力チェックの 'integer' の規則（あらゆる値に filter_var の FILTER_VALIDATE_INT を当てる）が整数として通す値を id に読む。
+     * digits() と違い「+3」・前後の空白つき・JSON の本文が送る 3.0（float）や true も読む
+     * （検証を通った値が、この確認をすり抜けないように。'exists' も DB が数として比べて通す）。
+     * 配列・オブジェクトと、整数として読めない値（「3.0」の文字・3.5・空・数字でない文字・null）は null（integer の規則が断る）。
      */
     private static function idAsIntegerRuleReads(mixed $value): ?int
     {
-        if (is_int($value)) {
-            return $value;
-        }
-
-        if (! is_string($value)) {
+        if (is_array($value) || is_object($value)) {
             return null;
         }
 

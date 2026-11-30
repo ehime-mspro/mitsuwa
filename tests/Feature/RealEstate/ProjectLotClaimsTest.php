@@ -187,6 +187,22 @@ class ProjectLotClaimsTest extends RealEstateScreenTestCase
         $this->assertNull(ProjectLotClaims::refusal($id . '.0', null, false));
     }
 
+    public function test_typed_values_of_a_json_body_are_read_like_the_integer_rule_does(): void
+    {
+        $sentence = $this->taken(2, '建売物件「HS-001 平井の建売」');
+        $id = $this->lots[2]->id;
+
+        $this->assertSame($sentence, ProjectLotClaims::refusal((float) $id, null, false), 'float の id（integer の規則は通す）で確認が飛ばされた');
+        $this->assertSame(
+            ProjectLotClaims::refusal(1, null, false),
+            ProjectLotClaims::refusal(true, null, false),
+            'true は integer の規則で 1 と読まれる',
+        );
+        $this->assertNull(ProjectLotClaims::refusal($id + 0.5, null, false));
+        $this->assertNull(ProjectLotClaims::refusal([$id], null, false));
+        $this->assertNull(ProjectLotClaims::refusal(null, null, false));
+    }
+
     public function test_keeping_the_held_lot_is_not_refused_even_if_taken_elsewhere(): void
     {
         $other = $this->propertyOn($this->lots[1], 'HS-002', '二つ目の建売');
