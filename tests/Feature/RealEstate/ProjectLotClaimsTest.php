@@ -176,6 +176,17 @@ class ProjectLotClaimsTest extends RealEstateScreenTestCase
         );
     }
 
+    public function test_a_plus_signed_lot_id_is_read_like_the_integer_rule_does(): void
+    {
+        $sentence = $this->taken(2, '建売物件「HS-001 平井の建売」');
+        $id = $this->lots[2]->id;
+
+        $this->assertSame($sentence, ProjectLotClaims::refusal('+' . $id, null, false), '+ 付きの id（integer の規則は通す）で確認が飛ばされた');
+        $this->assertSame($sentence, ProjectLotClaims::refusal(' ' . $id . ' ', null, false));
+        // 「3.0」は integer の規則が断る（ここでは読まない）
+        $this->assertNull(ProjectLotClaims::refusal($id . '.0', null, false));
+    }
+
     public function test_keeping_the_held_lot_is_not_refused_even_if_taken_elsewhere(): void
     {
         $other = $this->propertyOn($this->lots[1], 'HS-002', '二つ目の建売');

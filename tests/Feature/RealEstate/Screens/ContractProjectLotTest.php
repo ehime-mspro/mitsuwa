@@ -150,6 +150,16 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
         $this->assertSame('1800000', $again['fields']['cost_amount'] ?? null, '戻った画面で原価が変わっている');
     }
 
+    public function test_a_plus_signed_lot_id_cannot_bypass_the_claim_check(): void
+    {
+        $before = ReContract::count();
+
+        [$html] = $this->refusedRegistration(['lot_id' => '+' . $this->lots[3]->id]);
+
+        $this->assertErrorItem($html, self::TAKEN_BY_PROPERTY);
+        $this->assertSame($before, ReContract::count(), '取られた区画に 2 件目の契約が保存された');
+    }
+
     public function test_a_non_integer_lot_id_cannot_bypass_the_claim_check(): void
     {
         $before = ReContract::count();
