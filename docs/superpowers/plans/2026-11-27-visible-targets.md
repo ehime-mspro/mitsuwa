@@ -498,3 +498,34 @@ DB・ルート・依存・新しい PHP クラスの変更は無い（`User` に
 | R5 | 走査: 下限（MIN）の確かめを外す（今の走査は下限を超えるので等価の見込み） | 0 本: （落ちない＝等価） | MATCH（0/0） |  |
 | R5b | 走査: targetsIn が送り先を 1 つも返さない（空振り） | 14 本: VisibleTargetGateScanTest::test_samples_read_targets ×13・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（14/14） |  |
 | R5c | 走査: 空振り＋下限の確かめを外す（古い分類の確かめが代わりに止めるか） | 14 本: VisibleTargetGateScanTest::test_samples_read_targets ×13・VisibleTargetGateScanTest::test_every_narrow_target_is_behind_a_marker | MATCH（14/14） |  |
+
+### 実測記録 — Task 12 実ブラウザ（2026-11-30）
+
+- 環境: 使い捨ての SQLite（`route-coverage-tools/browser/demo.sqlite`・`gym.sqlite` の写しを scratchpad に置いた。作業場所に `.env` が無いことを起動のたびに確かめた）＋ `artisan serve`（127.0.0.1:8031・PHP 8.3）＋ Playwright の Chromium（画面が見えている状態＝`document.visibilityState` が visible・headed）。ログインは `/_dev/login-as/{id}`（`routes/web.php` に一時に足し、確認のあとで `git checkout -- routes/web.php` で戻した）
+- 写しに足したもの: `artisan migrate --force`（決裁の migration 3 本）／ README の 2026-11-26 の節の不動産の表と列（`re_procurement_lots`・`re_contracts.procurement_lot_id`・`re_projects.source_procurement_code`・`hs_properties.re_procurement_lot_id`・`hs_custom_orders.re_procurement_lot_id`）／ `CreatesStructureTypeSchema`・`CreatesZealSimulationSchema`（＋項目の種。経営層のサイドバーの行き先を開いたら構造マスター・経営試算表・その項目マスターが `no such table` で 500 だったため。環境の欠けで、直しとは関係ない）
+- 利用者（写しに作った）: 住宅事業の一般担当（2）・住宅事業だけの管理者（3）・不動産だけの管理者（4）・ZEAL の一般担当（5）・ZEAL の管理者（6）・テナントの一般担当（7）・住宅事業＋不動産の管理者（8）・部署の紐付けが 0 件の経営層（9）。経営層（1）は元からの全部署の人
+- データ: 土地の仕入れ案件 RE-PRC-902「勝山の土地」（区画 1〜3）／建売 HS-901（土地元＝分譲地「平井分譲地」1号地・未契約）・HS-902（土地元＝勝山の土地 1号地・未契約）／注文住宅 CO-901（分譲地 3号地・契約）・CO-902（勝山の土地 2号地・契約）・CO-903（勝山の土地 3号地・相談＝土地を選べる）
+- CSS: 作業場所で `vite build`（名前は本番と同じ `app-o1yvrcrl.css`＝新しい Tailwind のクラスは無い。`building-card-static` はビューの `<style>`）。確認のあとで `public/build` を消した
+- 測り方: 1 画面ごとに login-as で開き直し、`main` の `scrollWidth − clientWidth`・コンソールのエラー（`console` の error と `pageerror`）を数え、DOM を読んだ。押せない文字は、文字を包む要素の tag・祖先の `<a>` の有無・計算された `text-decoration-line`・色・カーソル、`scrollIntoView` のあとの `document.elementFromPoint()` が `<a>` の中か、を見た。幅は 1440px と 375px（高さ 900px）
+- **結果: 6 つの確認すべてが期待どおり。どの画面も `main` の横スクロール 0・コンソールのエラー 0（下の 1 件の注記を除く）。逆の側（使える人）にはボタン・リンクが今どおり出る＝直しすぎは無い。欠陥は見つからなかった**
+
+| 確認 | 見る人 | 幅 | 結果 | 逆の側（使える人） |
+|---|---|---|---|---|
+| 建売の一覧の「新規登録」 | 住宅事業の一般担当 | 1440・375 | 文字 0・`/housing/properties/create` へのリンク 0 | 住宅事業だけの管理者: 1（見える） |
+| 注文住宅の一覧の「新規登録」 | 同上 | 1440・375 | 文字 0・`/housing/custom-orders/create` 0 | 管理者: 1 |
+| 契約一覧の「新規契約登録」 | 同上 | 1440・375 | ボタン 0・`/housing/contracts/create/…` 0 | 管理者: ボタン 1 |
+| 物件選択の「この物件で契約登録」 | 同上 | 1440・375 | 未契約の 2 行とも、アクションの欄は `<span class="text-gray-400">—</span>`・`…/contract/create` へのリンク 0 | 管理者: 2 行とも `<a href="…/housing/properties/{1,2}/contract/create">` |
+| （足した）物件選択が空（`?keyword=該当なし`）の「建売物件を新規登録する」 | 同上 | 1440・375 | 行 0・ボタン 0 | 管理者: ボタン 1（`/housing/properties/create`） |
+| 建売の詳細（1・2）・建売の編集（1・2）・注文住宅の詳細（1・2）・注文住宅の編集（1・2）・注文住宅の契約の詳細（1・2）の土地元 | 住宅事業だけの管理者 | 1440・375 | 10 画面とも `/realestate/` へのリンク 0（サイドバーも含む）。土地元の名前は `<span>`（属性なし）・祖先の `<a>` なし・`text-decoration-line: none`・色は親の地の色（黒 rgb(0,0,0) か rgb(17,24,39)。青・緑ではない）・カーソル auto・`elementFromPoint` は `<a>` の外 | 住宅事業＋不動産の管理者（1440・375）と部署 0 件の経営層（1440）: 全画面で `<a>`（詳細は青の下線 rgb(29,78,216)・編集は緑・契約の詳細は緑 rgb(5,150,105)）、行き先は `/realestate/projects/1`・`/realestate/procurements/2` |
+| 注文住宅の契約の編集（1＝分譲地・契約・土地は変更不可／2＝仕入れ案件・契約・変更不可／3＝仕入れ案件・相談・土地を選べる） | 住宅事業だけの管理者 | 1440・375 | 「→ 分譲地を開く」「→ 仕入れ案件を開く」とも 0。土地は `<p>` の文字。Alpine の `procurementUrls`・`projectLotUrls` は 0 件・0 件（3 は仕入れ案件と区画を選んだ状態でも JS がリンクを出さない） | 住宅事業＋不動産の管理者・部署 0 件の経営層: 1 は「→ 分譲地を開く」、2・3 は「→ 仕入れ案件を開く」が出る・URL の表は 2 件・3 件 |
+| 仕入れ案件の詳細（RE-PRC-902）の区画の表の「紐づいているもの」＋削除できない理由の一覧 | 不動産だけの管理者 | 1440・375 | HS-902・CO-902・CO-903 の名前が 2 か所（理由の一覧と区画の表）で計 6 つ、どれも `<span>`・祖先の `<a>` なし・下線なし・カーソル auto・`elementFromPoint` は `<a>` の外。`/housing/` へのリンクは画面全体で 0 | 住宅事業＋不動産の管理者: 6 つとも `<a>`（`/housing/properties/2`・`/housing/custom-orders/2`・`/3`・カーソル pointer） |
+| （足した）分譲地の詳細（RE-PRJ-001）の削除できない理由の一覧 | 不動産だけの管理者 | 1440・375 | HS-901・CO-901 は `<span>`・`/housing/` へのリンク 0 | 住宅事業＋不動産の管理者: `<a>`（`/housing/properties/1`・`/housing/custom-orders/1`） |
+| テナントダッシュボードのビルのカード | 住宅事業の一般担当 | 1440・375 | `<div class="building-card building-card-static">`（href なし）・`/tenant/properties/` へのリンク 0・カーソル default・ホバーの前と後の box-shadow が同じ（`0 1px 3px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.05)`）・`elementFromPoint` は `<a>` の外・カードを押しても `/dashboard/tenant` のまま | テナントの一般担当: `<a class="building-card" href="…/tenant/properties/1">`・カーソル pointer・ホバーで影が `0 4px 12px rgba(0,0,0,.08), 0 2px 4px rgba(0,0,0,.05)` に変わる |
+| サイドバーの「経営試算表」 | ZEAL の一般担当 | 1440・375 | 3 つのサイドバー（展開・折りたたみ・引き出し）とも `/zeal/simulations` へのリンク 0・文字 0 | ZEAL の管理者・経営層: 展開と引き出しに 1 つずつ（折りたたみはもとから ZEAL のアイコンだけ） |
+| 会員の詳細の「編集」「プラン変更」「退会処理」 | ZEAL の一般担当 | 1440・375 | 編集のリンク 0・プラン変更 0・退会処理 0・小窓 0・`/zeal/members/1/…` へ送るフォーム 0。「契約履歴」のタブを開いても出ない | ZEAL の管理者: 編集 1・2 つのボタン 1 つずつ（タブを開くと見える）・小窓 2・フォーム 2（change-plan・withdraw）。経営層は削除のフォームも |
+| （足した）経営試算表の一覧（`?list=1`）の案内 | ZEAL の管理者 | 1440・375 | 「項目の追加・編集は、経営層が「項目マスター」から行います」・リンク 0 | 経営層: 「…「項目マスター」から行います」と `/admin/master/zeal-simulation-categories` へのリンク |
+| サイドバーの「マスター設定」 | 経営層 | 1440・375 | `/admin/settings` へのリンク 0・文字 0。リンクの数は展開 51・折りたたみ 8・引き出し 51（13.x のサイドバーの `<x-sidebar-item>` 126 → 124 ＝ マスター設定の 2 つだけ減った）。経営試算表・ユーザー管理などほかの項目は今どおり出る | ―（経営層がほかのリンクの側）。行き先 52 を経営層で GET: 51 が 200・`/dashboard` は 302 → `/dashboard/executive` の 200（404・500 は 0。表を足す前は上の環境の 3 本が 500） |
+
+- 注記: コンソールのエラーは、セッション全体で 7 件あったが、どれも表を足す前にサイドバーの行き先を `fetch` で開いたときの 500（構造マスター・経営試算表・その項目マスター＝環境の欠け）。表を足したあとの確認では 0
+- 見えている文字の色: 住宅事業だけの管理者の土地元の `<span>` は呼び出し側の `class`・`style` を受け取らないので、親の地の色（計画の決めたこと 1 のとおり）。注文住宅の契約の編集の `<p>` は今までどおりの灰色の文字
+- 範囲外（見ていない）: 決裁の画面・アンケートの編集（#8）・不動産の契約の詳細の成約の小窓・テナントの顧客の詳細の削除の小窓（どれも回帰テストと変異が守る）
