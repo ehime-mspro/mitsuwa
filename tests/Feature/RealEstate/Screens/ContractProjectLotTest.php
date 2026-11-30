@@ -137,12 +137,28 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
 
     public function test_a_typed_land_amount_survives_the_refusal(): void
     {
-        [$html] = $this->refusedRegistration(['contract_amount_land' => '9990000']);
+        // 区画あたりの原価が 0 でないように原価の行を足す（0 のままだと、原価を 0 にする退行を見分けられない）
+        \App\Models\ReProjectCost::create(['project_id' => $this->project->id, 'cost_item_id' => $this->surveyItem->id, 'estimated_amount' => 9000000]);
+
+        [$html, $sent] = $this->refusedRegistration(['contract_amount_land' => '9990000']);
+        $this->assertSame('1800000', $sent['fields']['cost_amount'], '原価が区画あたりの額になっていない');
 
         $this->assertErrorItem($html, self::TAKEN_BY_PROPERTY);
         $again = $this->browserForm($html, 'action="' . route('realestate.contracts.store') . '"', 'contractForm');
 
         $this->assertSame('9990000', $again['fields']['contract_amount_land']);
+        $this->assertSame('1800000', $again['fields']['cost_amount'] ?? null, '戻った画面で原価が変わっている');
+    }
+
+    public function test_a_non_integer_lot_id_cannot_bypass_the_claim_check(): void
+    {
+        $before = ReContract::count();
+        $id = $this->lots[3]->id;
+
+        [$html] = $this->refusedRegistration(['lot_id' => $id . '.0']);
+
+        $this->assertErrorItem($html, '区画は整数で入力してください。');
+        $this->assertSame($before, ReContract::count(), '取られた区画に 2 件目の契約が保存された');
     }
 
     public function test_the_edit_screen_keeps_its_own_lot_even_if_taken_elsewhere(): void

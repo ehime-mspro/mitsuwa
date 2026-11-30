@@ -854,7 +854,7 @@ class ReContractController extends Controller
             $rules['address']         = 'nullable|string|max:300';
         } elseif ($contractType->isSubdivision()) {
             $rules['project_id']      = 'required|exists:re_projects,id';
-            $rules['lot_id']          = 'required|exists:re_project_lots,id';
+            $rules['lot_id']          = 'required|integer|exists:re_project_lots,id';
             $rules['contract_date']   = 'required|date';
             $rules['buyer_id']        = $this->buyerRule($current);
             $rules['contract_amount_land'] = 'required|integer|min:0|max:' . self::MAX_INT_COLUMN;
