@@ -73,11 +73,11 @@ class JsEmbeddingTest extends HousingScreenTestCase
         // ⚠ 契約前の注文住宅で見る — 契約済みは土地の紐付けを読み取り専用で出し、JS には入力でなく保存済みの値を渡す（LandLockTest）
         $order = $this->customOrder(['status' => 'estimation', 'contract_date' => '2026-09-10', 'customer_id' => $this->buyer('佐藤', '花子')->id]);
         $url = route('housing.contracts.edit-custom-order', $order);
-        $this->actingAs($this->user)->from($url)->put(route('housing.contracts.update-custom-order', $order), ['land_source_type' => 'project_lot', 're_project_lot_id' => "1'\\"]);
+        // 仕入れ案件の番号（old() 経由で Js::from に渡る値）に `'` と `\` を入れて送る。区画の一覧に無い区画は選ばない（''）
+        $this->actingAs($this->user)->from($url)->put(route('housing.contracts.update-custom-order', $order), ['land_source_type' => 'procurement', 're_procurement_id' => "1'\\", 're_project_lot_id' => "1'\\"]);
         $html = $this->htmlOf($url);
 
-        $run = $this->driveAlpine($html, 'customOrderEditForm', $this->xData($html, 'customOrderEditForm'), '', [], true, ['landSourceType', 'reProjectLotId']);
-        // 区画の一覧に無い値（手で組んだ送信）は選ばない（1 区画 1 件。コントローラが空にする）。画面の JS は壊れず組み立てられる
-        $this->assertSame(['project_lot', ''], $run['evaluated'], '入力エラーで戻った値で画面の JS が壊れる／一覧に無い区画を選んでいる');
+        $run = $this->driveAlpine($html, 'customOrderEditForm', $this->xData($html, 'customOrderEditForm'), '', [], true, ['landSourceType', 'reProcurementId', 'reProjectLotId']);
+        $this->assertSame(['procurement', "1'\\", ''], $run['evaluated'], '入力エラーで戻った値が画面の JS に元の文字のまま渡らない／一覧に無い区画を選んでいる');
     }
 }

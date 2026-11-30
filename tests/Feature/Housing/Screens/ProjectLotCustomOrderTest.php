@@ -329,4 +329,19 @@ class ProjectLotCustomOrderTest extends HousingScreenTestCase
         $this->assertStringNotContainsString(e($this->taken(2, '建売物件「HS-001 平井 建売 1」')), $html, '契約済みで土地を変えられない保存に、取られた区画の断りも並んでいる');
         $this->assertSame($this->lots[3]->id, $held->fresh()->re_project_lot_id);
     }
+
+    public function test_the_contract_edit_keeps_an_estimates_lot_even_if_a_property_takes_it_later(): void
+    {
+        $order = $this->readyForContractEdit($this->order);
+        $this->takeByProperty(4);
+        $url = route('housing.contracts.edit-custom-order', $order);
+
+        $html = $this->htmlOf($url);
+        $this->assertContains((string) $this->lots[4]->id, $this->contractLotOptionValues($html), '今の区画が選択肢から消えた');
+        $form = $this->contractEditFormOf($order, $html);
+        $this->assertSame((string) $this->lots[4]->id, $form['fields']['re_project_lot_id'] ?? null, '今の区画が選ばれていない');
+
+        $this->assertFlash($this->landed($this->submit($form, $url)), 'success', '契約を更新しました。');
+        $this->assertSame($this->lots[4]->id, $order->fresh()->re_project_lot_id);
+    }
 }
