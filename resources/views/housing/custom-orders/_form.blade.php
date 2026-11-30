@@ -334,7 +334,7 @@ function customOrderForm() {
         landSourceType: {{ \Illuminate\Support\Js::from((string) ($landLocked ? ($o->land_source_type?->value ?? '') : old('land_source_type', $o?->land_source_type?->value ?? ''))) }},
         // 選んでいる区画の分譲地と区画の一覧はサーバが描く（入力エラーで戻った画面・編集画面。空から始めると今の区画が選べない。H1 / H2）
         selectedProjectId: {{ \Illuminate\Support\Js::from($initialProjectId) }},
-        selectedLotId: {{ \Illuminate\Support\Js::from(old('re_project_lot_id', $o?->re_project_lot_id)) }},
+        selectedLotId: {{ \Illuminate\Support\Js::from($lotSelection['lotId']) }},
         selectedProcurementId: {{ \Illuminate\Support\Js::from(old('re_procurement_id', $o?->re_procurement_id)) }},
         // 土地の区画（区画の一覧はサーバが描く。入力エラーで戻った画面・編集画面。決めたこと 8）
         selectedProcurementLotId: {{ \Illuminate\Support\Js::from($initialProcurementLotId) }},
@@ -428,7 +428,11 @@ function customOrderForm() {
 
         fetchLots: function(projectId) {
             var self = this;
-            fetch('{{ url("/api/housing/project-lots") }}?project_id=' + projectId, {
+            var url = '{{ url("/api/housing/project-lots") }}?project_id=' + projectId;
+            @if($isEdit)
+            url += '&current_custom_order_id={{ (int) $o->id }}';
+            @endif
+            fetch(url, {
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
             })
             .then(function(res) {

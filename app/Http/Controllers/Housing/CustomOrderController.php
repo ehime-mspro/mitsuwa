@@ -12,12 +12,12 @@ use App\Models\HsCustomOrder;
 use App\Models\HsCustomOrderFile;
 use App\Models\ReProcurementLot;
 use App\Models\ReProject;
-use App\Models\ReProjectLot;
 use App\Support\AttachmentDelivery;
 use App\Support\HousingLandCost;
 use App\Support\HousingProcurementLots;
 use App\Support\JapanTime;
 use App\Support\ProcurementLotClaims;
+use App\Support\ProjectLotClaims;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -80,10 +80,10 @@ class CustomOrderController extends Controller
         $buyers = Buyer::selectableForHousing();
 
         // 入力エラーで戻った画面は、選んでいた区画の分譲地と区画の一覧をサーバで描く（H2）
-        $lotSelection = $this->initialLotSelection(old('re_project_lot_id'));
+        $lotSelection = ProjectLotClaims::housingSelection(old('re_project_lot_id'), null);
         // 土地の区画も同じ（決めたこと 8）。一覧に無くなった区画（取られた区画で断られた）は選ばず、その按分も出さない（Ruling 11）
         $procurementLotSelection = HousingProcurementLots::initialSelection(old('re_procurement_id'), old('re_procurement_lot_id'), null);
-        $computedLandCost = $this->computedLandCost(null, $procurementLotSelection['lotId']);
+        $computedLandCost = $this->computedLandCost(null, $lotSelection['lotId'], $procurementLotSelection['lotId']);
 
         return view('housing.custom-orders.create', compact('projectsForJs', 'procurementsForJs', 'defaultTaxRate', 'buyers', 'lotSelection', 'procurementLotSelection', 'computedLandCost'));
     }
@@ -177,11 +177,11 @@ class CustomOrderController extends Controller
         $procurementsForJs = HousingProcurementLots::formOptions($customOrder);
 
         // 今の区画（入力エラーで戻ったら選んでいた区画）の分譲地と区画の一覧をサーバで描く（H1: 空から始めると保存で紐付けが消えていた）
-        $lotSelection = $this->initialLotSelection(old('re_project_lot_id', $customOrder->re_project_lot_id));
+        $lotSelection = ProjectLotClaims::housingSelection(old('re_project_lot_id', $customOrder->re_project_lot_id), $customOrder);
         // 土地の区画も同じ（今の区画は、あとでほかに取られていても残す。決めたこと 4・8。一覧に無い区画は選ばない。Ruling 11）
         $procurementLotSelection = HousingProcurementLots::initialSelection(
             old('re_procurement_id', $customOrder->re_procurement_id), old('re_procurement_lot_id', $customOrder->re_procurement_lot_id), $customOrder);
-        $computedLandCost = $this->computedLandCost($customOrder, $procurementLotSelection['lotId']);
+        $computedLandCost = $this->computedLandCost($customOrder, $lotSelection['lotId'], $procurementLotSelection['lotId']);
 
         $buyers = Buyer::selectableForHousing($customOrder->customer_id);
 
@@ -291,7 +291,8 @@ class CustomOrderController extends Controller
             if (ProcurementLotClaims::lotMissing($customOrder)) {
                 return response()->json(['success' => false, 'message' => HsCustomOrder::CONTRACT_NEEDS_LOT], 422);
             }
-            $refusal = ProcurementLotClaims::refusal($customOrder->re_procurement_lot_id, $customOrder, true);
+            $refusal = ProcurementLotClaims::refusal($customOrder->re_procurement_lot_id, $customOrder, true)
+                ?? ProjectLotClaims::refusal($customOrder->re_project_lot_id, $customOrder, true);
             if ($refusal !== null) {
                 return response()->json(['success' => false, 'message' => $refusal], 422);
             }
@@ -449,7 +450,7 @@ class CustomOrderController extends Controller
             'customer_name'             => 'required|string|max:100',
             'land_source_type'          => "nullable|in:{$sourceTypes}",
             // 土地の種別を選んだのに紐付け先が空の保存は断る（D1。画面の選択が壊れても空で保存されないように）
-            're_project_lot_id'         => 'nullable|required_if:land_source_type,project_lot|exists:re_project_lots,id',
+            're_project_lot_id'         => 'nullable|required_if:land_source_type,project_lot|integer|exists:re_project_lots,id',
             're_procurement_id'         => 'nullable|required_if:land_source_type,procurement|exists:re_procurements,id',
             // 区画は選んだ仕入れ案件の区画だけ（別の土地の区画・無い区画は断る。Review Focus 1）
             're_procurement_lot_id'     => $isProcurement
@@ -485,6 +486,17 @@ class CustomOrderController extends Controller
         ])->after(function ($validator) use ($current, $request, $isProcurement, $selfTakes) {
             if ($current?->refusesLandChange($request->all())) {
                 $validator->errors()->add('land_source_type', HsCustomOrder::LAND_LOCKED_BY_CONTRACT);
+            }
+
+            // 分譲地の区画も 1 区画 1 件（取られた区画を新しく選ぶ・変えるのを断る。この保存で区画を取る＝「契約」へ進めるときは
+            // 今の区画のままでも断る。今の区画のままの保存は断らない。Bug #130）。⚠ 土地の確かめの早い return より前に置く
+            if ($request->input('land_source_type') === HousingLandSourceType::ProjectLot->value
+                && ! $validator->errors()->has('re_project_lot_id')
+                && ! $validator->errors()->has('land_source_type')) {
+                $projectRefusal = ProjectLotClaims::refusal($request->input('re_project_lot_id'), $current, $selfTakes);
+                if ($projectRefusal !== null) {
+                    $validator->errors()->add('re_project_lot_id', $projectRefusal);
+                }
             }
 
             // 1 つの区画に付けられる建売・契約・契約以降の注文住宅は 1 件だけ（設計書 §5.3）。注文住宅は、保存するステータスが
@@ -558,15 +570,16 @@ class CustomOrderController extends Controller
 
     /**
      * 画面に出す「今の紐付け先から計算した土地原価」（入力エラーで戻った画面は選んでいた紐付け先。判断待ち ⑤）。
+     * $projectLotId は分譲地の区画の選択の初めの値（ProjectLotClaims::housingSelection() の lotId。一覧に無い区画からは計算しない）。
      * $procurementLotId は区画の選択の初めの値（HousingProcurementLots::initialSelection() の lotId。区画の選択肢に無くなった区画は
      * 渡さない＝その区画の按分を出さない。Ruling 11）
      */
-    private function computedLandCost(?HsCustomOrder $order, ?int $procurementLotId): ?int
+    private function computedLandCost(?HsCustomOrder $order, ?int $projectLotId, ?int $procurementLotId): ?int
     {
         $type = old('land_source_type', $order?->land_source_type?->value);
 
         return HousingLandCost::forLink(is_string($type) ? $type : null,
-            old('re_project_lot_id', $order?->re_project_lot_id), old('re_procurement_id', $order?->re_procurement_id), $procurementLotId);
+            $projectLotId, old('re_procurement_id', $order?->re_procurement_id), $procurementLotId);
     }
 
     /**
@@ -614,23 +627,6 @@ class CustomOrderController extends Controller
             ];
         }
         return $result;
-    }
-
-    /**
-     * 区画の選択の初期値。選んでいる区画の分譲地と、その分譲地の区画の一覧（API と同じ形）をサーバで作る。
-     * ⚠ 区画の `<option>` は `<template x-for>` なので、一覧を空から始めると今の区画が選べず、空のまま送られる（Top trap #3）。
-     *
-     * @return array{projectId: ?int, lots: array<int, array<string, mixed>>}
-     */
-    private function initialLotSelection(mixed $lotId): array
-    {
-        $lot = is_numeric($lotId) ? ReProjectLot::find($lotId) : null;
-        $project = $lot ? ReProject::with('lots', 'costs')->find($lot->project_id) : null;
-        if (! $project) {
-            return ['projectId' => null, 'lots' => []];
-        }
-
-        return ['projectId' => $project->id, 'lots' => $project->housingLotOptions()];
     }
 
     /**
