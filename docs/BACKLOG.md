@@ -7820,13 +7820,15 @@ Bug #147 の範囲外に残した「分譲地の区画を 2 つの建売が共�
 
 ### 範囲外（気づいたが直していない）
 
-- **同じ `'+3'` の形の差は、土地の区画の `ProcurementLotClaims::refusal()`（`digits()` で読む）にもある見込み**（13.x にすでにある・未実測。この作業では土地のクラスを 1 行も変えていない）→ 別の作業として利用者に伝える
+- **同じ `'+3'` の形の差は、土地の区画の `ProcurementLotClaims::refusal()`（`digits()` で読む）にもある見込み**（13.x にすでにある・未実測。この作業では土地のクラスを 1 行も変えていない）→ 2026-11-30 に確かめて直した（下の「土地の区画の断りを「+1」などの番号の書き方で抜けないようにする」の節・Bug #154）
 - 設計書の範囲外: 保存のときに区画のステータスを確かめること（未販売の区画を手で組んだ送信で選べる。今と同じ）・不動産の契約の区画がその分譲地のものか確かめること・不動産の契約の編集画面で分譲地を選び直して元に戻すと今の区画が選択肢に出ない（API が今の契約を知らない）・ほぼ同時の 2 つの保存（ロック・`re_contracts.lot_id` の一意の索引は足さない。順に届けば断る）・分譲地の区画の表に「紐づいているもの」を出すこと
 - テストの小さなこと: H2 を止めるのは 1 本だけ（注文住宅の編集画面の API のテストは送った URL を見るだけで、その中の「区画 4 がある」は区画 4 が見積りにしか付いていないので素の API でも出る＝何も見ていない）・K3 は単体のテスト 2 本だけ・土地の種別に誤りがあるとき分譲地の区画の断りを出さない守りは、契約一覧から開く注文住宅の契約の編集だけテストで固定（建売・注文住宅の画面は無い）・`projectLotPrice()` の「ほかの分譲地の区画」「価格が空」の枝と、登録画面の注記の 1 文を見るテストが無い・`housingSelection()` のテストに「今の区画がほかにも取られている」形と分譲地が無い区画の形が無い・住宅事業の区画の API のテストのデータに契約の取り手が無い・戻った画面のテストの一部が `?? ''` で欄が無くても通る形・テストの手助けが既存のテストの写し（`subdivisionForm()`・`registrationForm()`・`storeNeedle()`・`contractEditFormOf()`・`readyForContractEdit()`）
 - コードの小さなこと: `digits()`・`contractedOrderStatuses()` が土地のクラスの写し（将来の共通化の候補）・`ownerFromQuery()` は `current_property_id=abc` を `current_custom_order_id` へ落とし、無い番号は落とさない（手で組んだ URL だけ）・`projectLots()` の docblock が新しい 2 つの持ち主の引数を書いていない・`ReContractController` のコメントが「Task 2」を指す・`CustomOrderController::updateStatus()` のコメントが「土地の区画を取る」のまま・区画が一覧にあるかの判定が不動産の契約の登録・編集の `init()` に 1 回ずつ手書き・`(string) $selectedLot` が配列を `ShapeCheckingValidator` が外すことに頼る・`! errors()->has('re_project_lot_id')` の守りは `refusal()` が null を返すので重ね
 - 画面の小さなこと: 開いたあとで区画の販売価格が変わると、古い自動の金額が残る（土地の区画の `procurementLotAuto` と同じ作り・まれ）・土地が読み取り専用の画面でも JS の区画の値は `old()` から作るので、手で組んだ送信で断られて戻ると hidden の保存済みの値と食い違う（表示だけ。建売の編集画面は直す前も同じ食い違い）
 
 ### 本番反映の手順
+
+⚠ **Bug #154（下の節）と一緒に出す。手順は下の節の「本番反映の手順」に従う**（変わるファイルと新しいクラスが増えた）。下はこの節だけのときの元の手順。
 
 **DB 変更・ルート変更・依存の変更は無い**（SQL は流さない）。**新しいクラスがあるので `composer dump-autoload` が要る**。どの段も利用者の言葉で承認を取ってから。
 
@@ -7837,6 +7839,60 @@ Bug #147 の範囲外に残した「分譲地の区画を 2 つの建売が共�
 5. 反映の後の読み取り: 送ったファイル（アプリ 10 本と読み込みの表 2 本）の md5 が手元と一致・変えた PHP の `php -l`・コンパイル済みビューの lint（本番は手元の 329 本＋残っている `components/app-layout` の 1 本）・`laravel.log` に反映のあとのエラーが無い
 6. 記録（この節に「本番反映」の表・見出しを「本番反映済み」に）。push は「push して」と言われたときだけ
 7. 作業場所を消す前に、作業場所の `.claude/route-coverage-tools/mutate/` の `mutate_plc.py`・`results-project-lot-claims*`（git の外）を main repo の同じ場所へ写す
+
+## ✅ 土地の区画の断りを「+1」などの番号の書き方で抜けないようにする（Bug #154）— 本番未反映
+
+上の節（Bug #153）の範囲外に残した「同じ `'+3'` の形の差は、土地の区画の `ProcurementLotClaims::refusal()` にもある見込み」を、利用者の指示（2026-11-30・follow-up のカード「土地の区画の断りも'+3'で抜けないか確かめて直す」をこの会話で）で確かめて直した（docs/RULES.md の Bug #154）。
+作業場所・枝は上の節と同じ（`project-lot-claims`）。**DB 変更・ルート変更・依存の変更は無し。新しい PHP クラスが 1 つ**（`App\Support\IntegerRuleId`。上の節の `ProjectLotClaims` と一緒に `composer dump-autoload` が要る）。
+
+### 直す前（2026-11-30・使い捨てのテストで確かめた）
+
+| 送った値（手で組んだ送信） | 経路 | 直す前 |
+|---|---|---|
+| 区画の番号 `+1`（取られた区画） | 建売の登録 | **保存された**（区画 1 に建売 2 件） |
+| 同じ | 注文住宅の登録・契約一覧から開く注文住宅の契約の編集 | 断りを飛ばした |
+| 区画の番号 `+1`・JSON の本文の `1.0`・`true` | 不動産の契約の登録 | 断りを飛ばし、一意の索引（`re_contracts.procurement_lot_id`）に当たって 500 |
+| 仕入れ案件の番号 `+9`・`9.0`（区画のある土地・区画は空） | 不動産の契約・建売・注文住宅の登録 | 区画を選ばずに保存できた |
+
+- 原因: 確かめ（`refusal()`・`requiresLot()`）は番号を `digits()`（int か数字だけの文字）で読み、入力チェックの `integer`（`FILTER_VALIDATE_INT`）と `exists`（DB が数として比べる）が通す値を読まなかった。仕入れ案件の番号は `exists` だけだった
+- 画面の操作では起きない（画面は数字だけの文字を送る）
+
+### 直したこと
+
+| 区分 | 実装内容 |
+|------|---------|
+| 部品（新規） | `App\Support\IntegerRuleId::read(mixed): ?int`（`integer` の規則と同じ読み方。配列とオブジェクトは null） |
+| 確かめ | `ProcurementLotClaims::refusal()`・`requiresLot()` が部品で読む。`ProjectLotClaims::refusal()` も同じ部品に（Bug #153 の private の読み方を移した）。保存済みの値は今までどおり `digits()` |
+| 保存の経路 | 不動産の契約・建売・注文住宅・契約一覧から開く注文住宅の契約の編集が、入力チェックの前に読む選んだ仕入れ案件の番号を部品で読む（区画の `exists` の絞り・区画のある土地か・`LOT_HELD` の同じ土地の比べ） |
+| 規則 | 仕入れ案件の番号に `integer`（不動産の契約・建売・注文住宅）。不動産の契約は 1 本の文字列（`required\|integer\|exists:re_procurements,id` ＋ 区画の無い案件だけ `unique:re_contracts,procurement_id,{今の契約}`） |
+| テスト | `ProcurementLotClaimsTest` に 1 本・`ContractProcurementLotTest` に 5 本・`ProcurementLotPropertyTest` に 2 本・`ProcurementLotCustomOrderTest` に 2 本。`ArrayInputTest` の 1 本の文（配列の仕入れ案件は「仕入れ案件は整数で入力してください。」） |
+
+### 検証
+
+- 全件 5907 → **5919 tests / 72291 assertions green**（PHP 8.3・`--display-phpunit-deprecations` で警告なし・4 分 11 秒・177.50 MB）
+- ⚠ 最初は不動産の契約の規則を配列（`['required|integer|exists:…', Rule::unique(…)]`）で書き、契約の画面がすべて 500 になった（配列の要素は `|` で分けられない）。全件テストの 27 本で気づき、1 本の文字列に直した
+- 変異 11 通り（カナリアを含む・不動産と住宅事業のテスト 1276 本・約 17 分。実行役は作業場所の `.claude/route-coverage-tools/mutate/mutate_lp.py`・結果は `results-land-plus.*`。どれも管理の外）: カナリア（不動産の契約の「区画を選んでください。」の文を変える）はその文を見る 3 本だけが落ちた＝実行役が作業場所のコードを読んでいる。部品を数字だけの読み方に戻す（16 本が落ちる）・土地の `refusal()`／`requiresLot()` を `digits()` に戻す（7 本・4 本）・仕入れ案件の番号の規則から `integer` を外す（不動産の契約 2 本・建売 1 本・注文住宅 1 本）は、狙ったテストが狙った理由で落ちた。⚠ 注文住宅の `9.0` のテストは変異の表を書く途中で足した（無いと注文住宅の規則から `integer` を外しても緑）
+- 緑のまま通った 4 通り: 入力チェックの前に読む選んだ仕入れ案件の番号（不動産の契約の `$chosenId` と `lotRequiredMessage()`・建売・注文住宅）を数字だけの読み方に戻す。戻すと `+9` と空いた正しい区画が「区画は正しくありません」で断られる（断りすぎの向き・手で組んだ送信だけ）。テストで固定せず、ここに記録する
+- 別の目の点検（読み取りだけ）: 「マージしてよい」・Critical・Important 0・Minor 5。直したのは説明の古い言い方 1 つ（`ProjectLotClaims::refusal()` の「数字でない」）と記録（RULES・CLAUDE.md）。ほかは範囲外へ（下）
+
+### 範囲外（気づいたが直していない）
+
+- 区画の一覧を読む `takenLotIds()`・住宅事業の画面の初めの値 `housingSelection()` などの表示の読み方（数字だけの文字で読む。`+3` なら何も選ばない＝表示だけ）
+- `LocksLandAfterContract::idText()`（`landLinkDiffers()`・`lotKeptFor()`・`refusesLandChange()`）は数字だけの読み方のまま。手で組んだ `+9`・`9.0`・`true` は保存済みの 9 と「違う紐付け」と読まれ、契約済みの行は土地を変えていなくても「土地の紐付けは変えられません」で断られる・契約前の行は手動 OFF の土地原価が計算し直される見込み（点検の Minor 2。推測・未実測。断りすぎと値の計算し直しの向きで、2 件目を付ける・区画を選ばずに保存する形にはならない）
+- `HousingLandCost::forLink()` は仕入れ案件の番号を `is_numeric()` で読むので、JSON の本文の `true` は読まれず手動 OFF の土地原価が空で保存される見込み（点検の Minor 3。直す前から・JSON の本文だけ・未実測）
+- 選んだ仕入れ案件の番号を `+9` で送り、その土地の空いた区画を選ぶと、入力チェックは通る（`integer` の規則が `+9` を通す。保存される値はテストで固定していない・未実測）
+
+### 本番反映の手順（Bug #153 と一緒に出す）
+
+**DB 変更・ルート変更・依存の変更は無い**（SQL は流さない）。**新しいクラスが 2 つ（`ProjectLotClaims`・`IntegerRuleId`）あるので `composer dump-autoload` が要る**。どの段も利用者の言葉で承認を取ってから。
+
+1. 反映の前: `git merge-base --is-ancestor 13.x project-lot-claims` と `ListAgents` で、13.x が進んでいないこと・13.x を動かすほかの会話が無いことを確かめる。進んでいれば枝へ取り込んで全件を流し直す
+2. 本番の読み取り（承認のうえ）: 変わる 10 本（コントローラ 4・`ProcurementLotClaims.php`・ビュー 5）の md5 が今の 13.x と一致・新しいクラス 2 つ（`app/Support/ProjectLotClaims.php`・`app/Support/IntegerRuleId.php`）が無い・`laravel.log` が「Nov 18 01:45（3333 行）のまま」・取る側が 2 件以上付いた分譲地の区画と土地の区画がどちらも 0 件・区画のある土地に区画を選ばない契約・建売・契約以降の注文住宅が #21 の形のほかに無いこと
+3. `ExitWorktree(keep)` → main repo で `git checkout 13.x && git merge --ff-only project-lot-claims` → main repo の cwd で `composer dump-autoload --no-dev --optimize`（2 つのクラスが表に入り、作業場所のパスが 0・`vendor/bin/phpunit` が無い）
+4. `./deploy.sh`（CSS の名前は変わらない見込み）
+5. 反映の後の読み取り: 送ったファイル（アプリ 12 本と読み込みの表 2 本）の md5 が手元と一致・変えた PHP の `php -l`・コンパイル済みビューの lint（本番は手元の 329 本＋残っている `components/app-layout` の 1 本）・`laravel.log` に反映のあとのエラーが無い
+6. 記録（上の節とこの節に「本番反映」の表・見出しを「本番反映済み」に）。push は「push して」と言われたときだけ
+7. 作業場所を消す前に、作業場所の `.claude/route-coverage-tools/mutate/` の `mutate_plc.py`・`mutate_lp.py`・`results-project-lot-claims*`・`results-land-plus*`（git の外）を main repo の同じ場所へ写す
 
 ## バックログ完了状況
 
@@ -8043,6 +8099,8 @@ lint（INVALID 0）と、ログイン済みの実 Chrome での目視まで確�
 **押せないボタン・リンクを全件で出さない（2026-11-27〜30・Bug #152・#96 の追記）は 2026-11-30 に本番反映済み**（上の節。`13.x` = `f261e928`〈反映のときは push していない〉・本番の 25 本が手元と md5 で一致・本番のビュー 330 本の lint〈INVALID 0〉・`laravel.log` は Nov 18 01:45 のまま。全件のテストが描いた画面を役割・部署ごとの利用者で描き直して測り、使えない人に出ていた 12 件〈住宅事業の一覧・物件選択の登録のボタン・ZEAL の会員の詳細の編集など・サイドバーの経営試算表・試算表の案内のリンク・アンケートの削除・部署をまたぐリンク 3 種・ルートの無い「マスター設定」〉と空の画面のボタンを直した。部署をまたぐリンクは入れない人には文字だけ〈`<x-department-link>`・`User::canAccessDepartment()`〉。使えない人に送り先を出していないかを走査 `VisibleTargetGateScanTest` が全ビューで止める。全件 5851 本・ビュー 329 本の lint〈INVALID 0〉・変異 43 通り〈穴 0〉・実ブラウザで確認・最後の点検〈直してからマージ → Minor 4 つを直した〉。DB 変更・新しいクラス・ルートの変更なし＝本番反映は `./deploy.sh` だけ）。
 
 **分譲地の区画にも「1 区画 1 件」を入れる（2026-11-30・Bug #153）は実装を終え、本番未反映**（上の節。枝 `project-lot-claims`〈13.x = `0b2d57a8` から〉。1 つの分譲地の区画に付けられるのを、不動産の契約・建売〈契約の前から〉・契約以降の注文住宅のうち 1 件にし、取られた区画はどの画面の選択肢にも出さず、新しく選ぶ・付け替える・「契約」へ進めるときに断る〈今の区画のままの保存は断らない・見積りの注文住宅は取らない〉。判定は新しいクラス `App\Support\ProjectLotClaims` の 1 か所。区画の id の書き方〈`'3.0'`・`'+3'`・JSON の本文の float と true〉ですり抜ける形を自動のセキュリティ点検が 3 回見つけ、`integer` の規則と判定の読み方をそろえて直した。全件 5907 本・ビュー 329 本の lint〈INVALID 0〉・変異 31 通り〈穴 0〉・実ブラウザで確認。本番の重なりは 0 件。DB 変更なし・新しいクラスが 1 つ＝本番反映は main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`）。
+
+**土地の区画の断りを「+1」などの番号の書き方で抜けないようにする（2026-11-30・Bug #154）も実装を終え、本番未反映**（上の節。Bug #153 と同じ枝。土地の区画の「1 区画 1 件」と「区画が必須」の確かめが、手で組んだ送信の `+1`・JSON の `1.0`・`true`・仕入れ案件の `9.0` ですり抜けた〈建売は同じ区画に 2 件付いた〉→ 番号の読み方を `integer` の規則と同じ `IntegerRuleId::read()` にそろえ、仕入れ案件の番号に `integer` を足した。全件 5919 本。DB 変更なし・新しいクラスが 1 つ増える＝Bug #153 と一緒に、main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`）。
 
 その他の新規要件は別途追記する。
 
