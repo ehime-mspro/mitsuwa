@@ -400,7 +400,7 @@ class PropertyController extends Controller
 
     /**
      * 分譲地の区画一覧取得
-     * GET /api/housing/project-lots?project_id=X
+     * GET /api/housing/project-lots?project_id=X（編集中の建売・注文住宅の今の区画は current_property_id / current_custom_order_id で残す）
      */
     public function projectLots(Request $request)
     {

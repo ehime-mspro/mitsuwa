@@ -152,7 +152,7 @@ class ReContractController extends Controller
         //    選んでいた区画が送られず、分譲地を選び直すまで区画を選べない
         $lots = $this->lotOptions(old('project_id'));
 
-        // 入力エラーで戻った画面で選んでいた分譲地の区画が自動で入れた土地の契約額（一覧に無くなった=取られた区画も。画面の JS が外す。Task 2）
+        // 入力エラーで戻った画面で選んでいた分譲地の区画が自動で入れた土地の契約額（一覧に無くなった=取られた区画も。画面の JS が外す）
         $projectLotPrice = $this->projectLotPrice(old('project_id'), old('lot_id'));
 
         // 入力エラーで戻った画面で選んでいた土地の区画が自動で入れる値（一覧に無くなった区画も。画面の JS が外す。I1・I2）

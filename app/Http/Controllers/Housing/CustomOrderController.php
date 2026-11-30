@@ -282,7 +282,7 @@ class CustomOrderController extends Controller
         $oldStatus = $customOrder->status;
         $newStatus = CustomOrderStatus::from($request->status);
 
-        // 「契約」をまたいで進めると土地の区画を取る。区画がほかの契約・建売・契約以降の注文住宅に取られていれば断る（設計書 §5.3）。
+        // 「契約」をまたいで進めると土地の区画（分譲地・仕入れ案件のどちらも）を取る。区画がほかの契約・建売・契約以降の注文住宅に取られていれば断る（設計書 §5.3）。
         // 「契約」以降どうしの変更（契約 → 着工 など）は区画を取り直さないので見ない（区画の連動 syncLotStatus() と同じ「またぐ」とき）。
         // ⚠ 一覧の小窓は 422 の message をそのまま alert に出す。errors を付けない（付けると同じ文が 2 回出る。Review Focus 2）
         if ($newStatus->isContractedOrLater() && ! $oldStatus->isContractedOrLater()) {
