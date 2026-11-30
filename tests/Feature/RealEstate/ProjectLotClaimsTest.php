@@ -107,6 +107,27 @@ class ProjectLotClaimsTest extends RealEstateScreenTestCase
 
     public function test_taken_lots_follow_links_not_status(): void
     {
+        // 土地の区画の列は読まない: 区画 6 と同じ番号を土地の区画の列に入れた契約・注文住宅があっても結果は同じ
+        ReContract::create([
+            'department' => 'realestate',
+            'contract_type' => 'procurement_land',
+            'status' => 'contracted',
+            'property_name' => '土地の契約',
+            'procurement_lot_id' => $this->lots[6]->id,
+            'buyer_id' => $this->buyer()->id,
+            'created_by' => $this->user->id,
+        ]);
+        HsCustomOrder::create([
+            'order_code' => 'CO-009',
+            'order_name' => '土地の注文住宅',
+            'status' => 'contracted',
+            'customer_name' => '大西 花子',
+            'land_source_type' => 'procurement',
+            're_procurement_lot_id' => $this->lots[6]->id,
+            'address' => '愛媛県松山市勝山町3-3',
+            'created_by' => $this->user->id,
+        ]);
+
         $this->assertSame($this->ids(1, 2, 4), ProjectLotClaims::takenLotIds([$this->p->id]));
         $this->assertSame([], ProjectLotClaims::takenLotIds([]));
         $this->assertSame([], ProjectLotClaims::takenLotIds(['abc']));
