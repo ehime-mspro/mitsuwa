@@ -104,7 +104,7 @@ class LandCostAutoTest extends HousingScreenTestCase
         $form = $this->browserForm($this->htmlOf($url), $needle, 'housingPropertyForm',
             'data.landSourceType = "project_lot"; data.onSourceTypeChange(); data.selectedProjectId = "' . $project->id . '"; data.onProjectChange();
              setImmediate(function () { data.selectedLotId = "' . $two->id . '"; data.onLotChange(); });',
-            [$this->apiResponse(route('api.housing.project-lots', ['project_id' => $project->id, 'exclude_hs' => 1]))]);
+            [$this->apiResponse(route('api.housing.project-lots', ['project_id' => $project->id]))]);
         $form = $this->fill($form, ['property_name' => '平井 建売 2', 'is_land_cost_manual' => '0']);
         $form['fields']['land_cost'] = '7000000';
 
@@ -343,7 +343,7 @@ class LandCostAutoTest extends HousingScreenTestCase
         $screen = $this->landCostScreen($html, 'housingPropertyForm',
             'data.landSourceType = "project_lot"; data.onSourceTypeChange(); data.selectedProjectId = "' . $project->id . '"; data.onProjectChange();
              setImmediate(function () { data.selectedLotId = "' . $four->id . '"; data.onLotChange(); });',
-            [$this->apiResponse(route('api.housing.project-lots', ['project_id' => $project->id, 'exclude_hs' => 1]))]);
+            [$this->apiResponse(route('api.housing.project-lots', ['project_id' => $project->id]))]);
         $this->assertSame([14400000, '14,400,000'], [$screen['view']['value'], $screen['shown']], '区画を選んでも計算値が出ない');
 
         $procurement = $this->costedProcurement();
