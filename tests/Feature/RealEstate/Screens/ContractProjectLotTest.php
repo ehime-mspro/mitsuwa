@@ -313,4 +313,73 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
         $this->assertNotNull($contract, '「+N」の分譲地で自分の区画の契約が保存されなかった');
         $this->assertSame($this->project->id, $contract->project_id);
     }
+
+    // ============================================================
+    // 編集画面で分譲地を選び直して戻しても、今の区画を選べる（Bug #153 の範囲外）
+    // ============================================================
+
+    /** 区画 1 の契約（区画 1 は実際の形に合わせて「成約」にする＝ステータスでも「取られている」でも外れる形） */
+    private function soldContractOnLot1(): ReContract
+    {
+        $this->lots[1]->update(['status' => 'sold']);
+
+        return ReContract::where('lot_id', $this->lots[1]->id)->firstOrFail();
+    }
+
+    /** @return array<int, int> */
+    private function lotIdsOf(array $response): array
+    {
+        return array_map(fn ($row) => $row['id'], $response['body']);
+    }
+
+    public function test_the_project_lots_api_keeps_the_lot_of_the_contract_being_edited(): void
+    {
+        $contract = $this->soldContractOnLot1();
+
+        $response = $this->apiResponse(route('api.realestate.project-lots', [$this->project, 'current_contract_id' => $contract->id]));
+
+        $this->assertSame($this->ids(1, 3, 4), $this->lotIdsOf($response), '編集中の契約の今の区画が区画の一覧に無い');
+    }
+
+    /** 今の契約が読めない値（無い・数字でない・配列・無い番号）は「今の契約なし」で今と同じ一覧（Bug #97 の形・500 にしない） */
+    public function test_the_project_lots_api_ignores_an_unreadable_current_contract(): void
+    {
+        $this->soldContractOnLot1();
+        $base = route('api.realestate.project-lots', $this->project);
+
+        foreach (['', '?current_contract_id=abc', '?current_contract_id%5B%5D=1', '?current_contract_id=999999', '?current_contract_id=1.0'] as $query) {
+            $this->assertSame($this->ids(3, 4), $this->lotIdsOf($this->apiResponse($base . $query)), "{$query} で一覧が変わった");
+        }
+    }
+
+    public function test_switching_the_project_away_and_back_still_offers_the_current_lot(): void
+    {
+        $contract = $this->soldContractOnLot1();
+        $other = $this->anotherProjectLot()->project;
+        $url = route('realestate.contracts.edit', $contract);
+        $needle = 'action="' . route('realestate.contracts.update', $contract) . '"';
+        $html = $this->htmlOf($url);
+        // 分譲地を北条分譲地に替え、平井分譲地に戻してから区画 1 を選ぶ（前の応答が返ってから次へ進む）
+        $steps = 'data.projectId = "' . $other->id . '"; data.onProjectChange();
+            setImmediate(function () { data.projectId = "' . $this->project->id . '"; data.onProjectChange();
+                setImmediate(function () { data.lotId = "' . $this->lots[1]->id . '"; }); });';
+
+        // 1 回目: JS が組んだ要求を取り出す（区画と原価を 2 回ずつ）。2 回目: その要求をそのまま送った応答を JS に返す
+        // （応答を手で組むと、画面の URL から今の契約が消えても緑になる＝Bug #35 / #47）
+        $requests = $this->driveAlpine($html, 'contractEditForm', 'contractEditForm()', $steps)['requests'];
+        $this->assertCount(4, $requests);
+        $this->assertStringContainsString('current_contract_id=' . $contract->id, $requests[2]['url'], '区画の取り直しに今の契約が渡っていない');
+        $responses = array_map(fn (array $request) => $this->asFetchResponse($this->sendCaptured($request)), $requests);
+
+        $form = $this->browserForm($html, $needle, 'contractEditForm', $steps, $responses);
+        $this->assertSame([(string) $this->project->id, (string) $this->lots[1]->id], [$form['fields']['project_id'], $form['fields']['lot_id']]);
+        $form = $this->fill($form, ['memo' => '分譲地を選び直して戻した']);
+
+        $after = $this->landed($this->submit($form, $url));
+
+        $this->assertFlash($after, 'success', '契約情報を更新しました。');
+        $contract->refresh();
+        $this->assertSame([$this->project->id, $this->lots[1]->id], [$contract->project_id, $contract->lot_id]);
+        $this->assertSame('sold', $this->lots[1]->fresh()->status->value, '今の区画が成約でなくなった');
+    }
 }
