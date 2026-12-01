@@ -858,8 +858,12 @@ class ReContractController extends Controller
             $rules['property_name']   = 'required|string|max:200';
             $rules['address']         = 'nullable|string|max:300';
         } elseif ($contractType->isSubdivision()) {
+            // 区画は選んだ分譲地の区画だけ（exists の 3・4 番目＝project_id がその分譲地。ほかの分譲地の区画・無い区画は断る。Bug #155）。
+            // ⚠ 分譲地の番号は入力チェックの前に読むので、integer の規則と同じ読み方（「+9」も 9）。読めなければ 0＝どの区画も当たらない
+            // ⚠ 1 本の文字列で書く（整数の上限の走査 AmountLimitTest は文字列を 1 つずつ読む）
+            $projectId = IntegerRuleId::read($request->input('project_id')) ?? 0;
             $rules['project_id']      = 'required|exists:re_projects,id';
-            $rules['lot_id']          = 'required|integer|exists:re_project_lots,id';
+            $rules['lot_id']          = 'required|integer|exists:re_project_lots,id,project_id,' . $projectId;
             $rules['contract_date']   = 'required|date';
             $rules['buyer_id']        = $this->buyerRule($current);
             $rules['contract_amount_land'] = 'required|integer|min:0|max:' . self::MAX_INT_COLUMN;

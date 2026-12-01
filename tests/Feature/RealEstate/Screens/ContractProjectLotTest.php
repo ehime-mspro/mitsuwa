@@ -251,4 +251,66 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
         $this->assertSame('on_sale', $this->lots[3]->fresh()->status->value, '旧の区画が販売中に戻っていない');
         $this->assertSame('sold', $this->lots[1]->fresh()->status->value, '新しい区画が成約になっていない');
     }
+
+    // ============================================================
+    // 区画は選んだ分譲地のものだけ（Bug #155）
+    // ============================================================
+
+    private const LOT_OF_ANOTHER_PROJECT = '選択された区画は存在しません。';
+
+    /** ほかの分譲地（北条分譲地）と、その区画 1（販売中） */
+    private function anotherProjectLot(): ReProjectLot
+    {
+        $other = $this->project(['project_code' => 'RE-PRJ-002', 'project_name' => '北条分譲地']);
+
+        return $this->lot($other, 1, 20000000);
+    }
+
+    public function test_a_lot_of_another_project_is_refused(): void
+    {
+        $foreign = $this->anotherProjectLot();
+        $statuses = [$foreign->project->status->value, $this->project->status->value];
+        $before = ReContract::count();
+        $url = route('realestate.contracts.create');
+        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[3]);
+        // 手で組んだ送信: 分譲地は平井分譲地のまま、区画の番号だけを北条分譲地の区画にする
+        $form = $this->fill($form, ['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01', 'lot_id' => (string) $foreign->id]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, self::LOT_OF_ANOTHER_PROJECT);
+        $this->assertSame($before, ReContract::count(), 'ほかの分譲地の区画で契約が保存された');
+        $this->assertSame('on_sale', $foreign->fresh()->status->value, 'ほかの分譲地の区画が成約になった');
+        $this->assertSame($statuses, [$foreign->project->fresh()->status->value, $this->project->fresh()->status->value]);
+    }
+
+    public function test_the_edit_refuses_a_lot_of_another_project(): void
+    {
+        $foreign = $this->anotherProjectLot();
+        $contract = ReContract::where('lot_id', $this->lots[1]->id)->firstOrFail();
+        $url = route('realestate.contracts.edit', $contract);
+        $form = $this->browserForm($this->htmlOf($url), 'action="' . route('realestate.contracts.update', $contract) . '"', 'contractEditForm');
+        $form = $this->fill($form, ['lot_id' => (string) $foreign->id]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, self::LOT_OF_ANOTHER_PROJECT);
+        $contract->refresh();
+        $this->assertSame([$this->project->id, $this->lots[1]->id], [$contract->project_id, $contract->lot_id]);
+        $this->assertSame('on_sale', $foreign->fresh()->status->value, 'ほかの分譲地の区画が成約になった');
+    }
+
+    /** 分譲地の番号は integer の規則と同じに読む（「+N」でも自分の分譲地の区画なら通す。数字だけで読むと区画がどれも断られる） */
+    public function test_a_plus_signed_project_id_with_its_own_lot_saves(): void
+    {
+        $url = route('realestate.contracts.create');
+        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[3]);
+        $form = $this->fill($form, ['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01', 'project_id' => '+' . $this->project->id]);
+
+        $this->landed($this->submit($form, $url));
+
+        $contract = ReContract::where('lot_id', $this->lots[3]->id)->first();
+        $this->assertNotNull($contract, '「+N」の分譲地で自分の区画の契約が保存されなかった');
+        $this->assertSame($this->project->id, $contract->project_id);
+    }
 }
