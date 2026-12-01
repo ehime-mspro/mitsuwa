@@ -173,6 +173,25 @@ class LandCostAutoTest extends HousingScreenTestCase
         $this->assertSame(self::SAVED_ON_LAND, $property->fresh()->land_cost, 'JSON の true で土地原価が動いた');
     }
 
+    public function test_a_json_true_id_on_create_computes_the_land_cost(): void
+    {
+        $land = $this->landProcurement();
+        $lot = $this->procurementLot($land);
+        $this->assertSame([1, 1], [$land->id, $lot->id], '前提: 土地も区画も番号 1（true は 1 と読む）');
+        $url = route('housing.properties.create');
+        $form = $this->browserForm($this->htmlOf($url), 'action="' . route('housing.properties.store') . '"', 'housingPropertyForm',
+            'data.landSourceType = "procurement"; data.onSourceTypeChange(); data.selectedProcurementId = "1"; data.onProcurementChange();'
+            . ' setImmediate(function () { data.selectedProcurementLotId = "1"; data.onProcurementLotChange(); });',
+            [$this->apiResponse(route('api.housing.procurement-info', $land))]);
+        $form = $this->fill($form, ['property_name' => 'JSON の建売', 'is_land_cost_manual' => '0']);
+
+        $response = $this->sendJsonBody($form, ['re_procurement_id' => 'true']);
+
+        $this->assertNotSame(422, $response->status(), 'JSON の true で断られた: ' . $response->getContent());
+        $saved = HsProperty::where('property_name', 'JSON の建売')->firstOrFail();
+        $this->assertSame([1, 1, 30000000], [$saved->re_procurement_id, $saved->re_procurement_lot_id, $saved->land_cost], 'JSON の true で土地原価が空になった');
+    }
+
     // ============================================================
     // 注文住宅の編集
     // ============================================================

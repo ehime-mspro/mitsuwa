@@ -31,24 +31,23 @@ final class HousingLandCost
     public static function forLink(?string $sourceType, mixed $lotId, mixed $procurementId, mixed $procurementLotId = null): ?int
     {
         if ($sourceType === HousingLandSourceType::ProjectLot->value) {
-            $lot = is_numeric($lotId) ? ReProjectLot::find((int) $lotId) : null;
+            // 番号は integer の規則と同じに読む（+N・JSON の N.0 と true も。is_numeric は true を読まず「1.5」を 1 と読んだ。Bug #154 の追記）
+            $lotKey = IntegerRuleId::read($lotId);
+            $lot = $lotKey === null ? null : ReProjectLot::find($lotKey);
             $project = $lot ? ReProject::with('lots', 'costs')->find($lot->project_id) : null;
 
             return $project?->housingLotLandCost($lot->id);
         }
 
         if ($sourceType === HousingLandSourceType::Procurement->value) {
-            $procurement = is_numeric($procurementId) ? ReProcurement::with('costs', 'lots')->find((int) $procurementId) : null;
+            $procurementKey = IntegerRuleId::read($procurementId);
+            $procurement = $procurementKey === null ? null : ReProcurement::with('costs', 'lots')->find($procurementKey);
             if ($procurement === null || $procurement->costs->isEmpty()) {
                 return null;
             }
 
             // 土地の区画: 区画が 2 つ以上なら区画ごとの按分（区画を選んでいなければ空）。0〜1 つなら全額
-            $lotKey = (is_int($procurementLotId) || (is_string($procurementLotId) && ctype_digit($procurementLotId)))
-                ? (int) $procurementLotId
-                : null;
-
-            return $procurement->landCostForLot($lotKey);
+            return $procurement->landCostForLot(IntegerRuleId::read($procurementLotId));
         }
 
         return null;

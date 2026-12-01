@@ -93,6 +93,32 @@ class HousingLandCostTest extends HousingScreenTestCase
         $this->assertNull(HousingLandCost::forLink('procurement', null, 99999));
     }
 
+    /**
+     * 紐付け先の番号は integer の規則と同じに読む（+N・前後の空白・JSON の N.0・true。Bug #154 の追記）。
+     * 読めない値（「1.5」「1.0」の文字・1.5・配列）は計算しない（integer の規則が断る値。以前は is_numeric で 1 と読んでいた）。
+     */
+    public function test_for_link_reads_ids_like_the_integer_rule(): void
+    {
+        [, $two] = $this->pricedProject(); // 区画 2 → 9,600,000
+        $procurement = $this->costedProcurement(); // 原価 7,850,000
+        $one = ReProcurementLot::create(['procurement_id' => $procurement->id, 'lot_number' => 1, 'area_sqm' => 100, 'selling_price' => 10000000, 'status' => 'on_sale']);
+        ReProcurementLot::create(['procurement_id' => $procurement->id, 'lot_number' => 2, 'area_sqm' => 100, 'selling_price' => 30000000, 'status' => 'on_sale']);
+        $this->assertSame([1, 1, 1], [$two->id, $procurement->id, $one->id], '前提: どれも番号 1（true は 1 と読む）');
+
+        foreach (['+1', ' 1 ', 1.0, true] as $id) {
+            $label = var_export($id, true);
+            $this->assertSame(9600000, HousingLandCost::forLink('project_lot', $id, null), "分譲地の区画 {$label} を読まなかった");
+            $this->assertSame(1962500, HousingLandCost::forLink('procurement', null, $id, $id), "仕入れ案件と土地の区画 {$label} を読まなかった");
+        }
+
+        foreach (['1.5', '1.0', 1.5, ['1']] as $id) {
+            $label = var_export($id, true);
+            $this->assertNull(HousingLandCost::forLink('project_lot', $id, null), "分譲地の区画 {$label} を 1 と読んだ");
+            $this->assertNull(HousingLandCost::forLink('procurement', null, $id, '1'), "仕入れ案件 {$label} を 1 と読んだ");
+            $this->assertNull(HousingLandCost::forLink('procurement', null, '1', $id), "土地の区画 {$label} を 1 と読んだ（2 区画以上は区画が要る）");
+        }
+    }
+
     // ============================================================
     // 決まり（decide・whenAutomatic）
     // ============================================================
