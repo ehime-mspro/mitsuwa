@@ -470,7 +470,8 @@ function contractEditForm() {
             var self = this;
             self.lotId = ''; self.lotsData = [];
             if (!self.projectId) { self.costAmount = ''; self.amountLand = ''; self.calcProfit(); return; }
-            fetch('{{ url("/api/realestate/project-lots") }}/' + self.projectId, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            // 今の契約を渡す（渡さないと、分譲地を選び直して戻したとき、成約で今の契約に取られた区画が一覧から消える）
+            fetch('{{ url("/api/realestate/project-lots") }}/' + self.projectId + '?current_contract_id={{ (int) $contract->id }}', { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function(r) { if (!r.ok) { return ajaxGetFailure(r, '分譲地の区画を取得', '分譲地の区画の取得に失敗しました（' + r.status + '）').then(function (message) { alert(message); return null; }); } return r.json(); }).then(function(data) { if (!data) return; self.lotsData = data; });
             fetch('{{ url("/api/realestate/project-lot-cost") }}/' + self.projectId, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function(r) { if (!r.ok) { return ajaxGetFailure(r, '分譲地の原価を取得', '分譲地の原価の取得に失敗しました（' + r.status + '）').then(function (message) { alert(message); return null; }); } return r.json(); }).then(function(data) { if (!data) return; self.propertyName = data.project_name || ''; self.costAmount = data.per_lot_cost; self.calcProfit(); });

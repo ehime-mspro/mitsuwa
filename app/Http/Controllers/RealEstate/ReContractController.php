@@ -525,10 +525,16 @@ class ReContractController extends Controller
 
     /**
      * PJの区画一覧取得
+     * 編集中の契約（?current_contract_id=）の今の区画は残す（編集画面で分譲地を選び直して戻したとき。
+     * 渡さないと、成約で今の契約に取られた区画が外れる。住宅事業の区画の API の ?current_property_id= と同じ形）。
+     * ⚠ 数字の文字だけを読む（配列・数字でない値・無い番号は「今の契約なし」。Bug #97）
      */
-    public function getProjectLots(ReProject $project)
+    public function getProjectLots(Request $request, ReProject $project)
     {
-        return response()->json($this->lotOptions($project->id));
+        $currentId = $this->idOf($request->query('current_contract_id'));
+        $current = $currentId === null ? null : ReContract::find($currentId);
+
+        return response()->json($this->lotOptions($project->id, $current));
     }
 
     /**
