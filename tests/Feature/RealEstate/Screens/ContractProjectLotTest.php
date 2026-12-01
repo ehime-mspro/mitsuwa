@@ -318,12 +318,20 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
     // 編集画面で分譲地を選び直して戻しても、今の区画を選べる（Bug #153 の範囲外）
     // ============================================================
 
-    /** 区画 1 の契約（区画 1 は実際の形に合わせて「成約」にする＝ステータスでも「取られている」でも外れる形） */
+    /**
+     * 区画 1 の契約（区画 1 は実際の形に合わせて「成約」にする＝ステータスでも「取られている」でも外れる形）。
+     * 契約の番号を分譲地・区画の番号と違う値にする（setUp の契約は 1 で、分譲地も区画 1 も 1。同じだと、
+     * 画面が今の契約の代わりに分譲地や区画の番号を渡しても見分けられない）。区画 5（未販売）の契約は番号を進めるだけ。
+     */
     private function soldContractOnLot1(): ReContract
     {
+        ReContract::where('lot_id', $this->lots[1]->id)->delete();
+        $this->contractOn($this->lots[5]);
         $this->lots[1]->update(['status' => 'sold']);
+        $contract = $this->contractOn($this->lots[1]);
+        $this->assertNotContains($contract->id, [$this->project->id, $this->lots[1]->id], '前提: 契約の番号が分譲地・区画の番号と同じ');
 
-        return ReContract::where('lot_id', $this->lots[1]->id)->firstOrFail();
+        return $contract;
     }
 
     /** @return array<int, int> */
