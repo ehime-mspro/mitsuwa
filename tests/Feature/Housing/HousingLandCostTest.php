@@ -153,6 +153,21 @@ class HousingLandCostTest extends HousingScreenTestCase
         $this->assertFalse($property->refusesLandChange(['land_source_type' => 'customer_land']), '契約の無い建売の紐付けを固定した');
     }
 
+    /** 紐付けの比べ方は integer の規則と同じ読み方（+N・前後の空白・JSON の N.0・true）。読めない値は今どおり「違う」（Bug #154 の追記） */
+    public function test_link_differs_reads_ids_like_the_integer_rule(): void
+    {
+        [, $two] = $this->pricedProject();
+        $this->assertSame(1, $two->id, '前提: 区画の番号が 1（true は 1 と読む）');
+        $property = $this->property(['land_source_type' => 'project_lot', 're_project_lot_id' => $two->id]);
+
+        foreach (['+1', ' 1 ', 1.0, true, '01'] as $same) {
+            $this->assertFalse($property->landLinkDiffers(['land_source_type' => 'project_lot', 're_project_lot_id' => $same]), '同じ区画を違うとした: ' . var_export($same, true));
+        }
+        foreach (['1.5', 1.5, 'abc', '-1', ['1'], false] as $other) {
+            $this->assertTrue($property->landLinkDiffers(['land_source_type' => 'project_lot', 're_project_lot_id' => $other]), '読めない値を同じとした: ' . var_export($other, true));
+        }
+    }
+
     // ============================================================
     // 仕入れ案件の情報の API
     // ============================================================

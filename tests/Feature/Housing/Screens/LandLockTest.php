@@ -447,4 +447,99 @@ class LandLockTest extends HousingScreenTestCase
         $order->refresh();
         $this->assertSame(['customer_land', null], [$order->land_source_type->value, $order->re_procurement_id]);
     }
+
+    // ============================================================
+    // 番号の書き方（integer の規則と同じに読む。Bug #154 の追記）
+    // ============================================================
+
+    /**
+     * 土地（仕入れ案件・区画 1 つ）に紐づく建売。$contracted なら契約を付ける。
+     *
+     * @return array{0: HsProperty, 1: \App\Models\ReProcurement, 2: ReProcurementLot}
+     */
+    private function propertyOnLand(bool $contracted, array $overrides = []): array
+    {
+        $land = $this->landProcurement();
+        $lot = $this->procurementLot($land);
+        $property = $this->property(array_merge(['land_source_type' => 'procurement', 're_procurement_id' => $land->id, 're_procurement_lot_id' => $lot->id], $overrides));
+        if ($contracted) {
+            $this->contract($property, $this->buyer('契約', '済'));
+            $this->assertTrue($property->fresh()->isLandLockedByContract());
+        }
+
+        return [$property, $land, $lot];
+    }
+
+    public function test_the_lock_reads_ids_like_the_integer_rule(): void
+    {
+        [$property, $land, $lot] = $this->propertyOnLand(true);
+        $property = $property->fresh();
+        $link = ['land_source_type' => 'procurement', 're_procurement_lot_id' => (string) $lot->id];
+
+        foreach (['+' . $land->id, ' ' . $land->id . ' ', (float) $land->id, $land->id] as $same) {
+            $this->assertFalse($property->refusesLandChange($link + ['re_procurement_id' => $same]), '今と同じ仕入れ案件を断った: ' . var_export($same, true));
+        }
+        $this->assertSame(1, $land->id, '前提: true は 1 と読む');
+        $this->assertFalse($property->refusesLandChange($link + ['re_procurement_id' => true]), 'JSON の true（1）を違う紐付けとした');
+        $this->assertFalse($property->refusesLandChange(['land_source_type' => 'procurement', 're_procurement_id' => (string) $land->id, 're_procurement_lot_id' => '+' . $lot->id]), '今と同じ区画（+N）を断った');
+
+        foreach ([$land->id . '.5', 'abc', '-' . $land->id] as $other) {
+            $this->assertTrue($property->refusesLandChange($link + ['re_procurement_id' => $other]), '違う番号を通した: ' . $other);
+        }
+    }
+
+    public function test_a_sold_property_on_land_saves_with_a_plus_signed_id(): void
+    {
+        [$property, $land, $lot] = $this->propertyOnLand(true);
+        $url = route('housing.properties.edit', $property);
+        $form = $this->fill($this->propertyEditForm($property), ['re_procurement_id' => '+' . $land->id, 're_procurement_lot_id' => '+' . $lot->id, 'notes' => '外構は別途']);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertFlash($html, 'success', '建売物件「HS-001」を更新しました。');
+        $property->refresh();
+        $this->assertSame([$land->id, $lot->id, '外構は別途'], [$property->re_procurement_id, $property->re_procurement_lot_id, $property->notes]);
+    }
+
+    public function test_a_sold_property_on_land_saves_with_json_float_or_true(): void
+    {
+        [$property, $land, $lot] = $this->propertyOnLand(true);
+        $this->assertSame([1, 1], [$land->id, $lot->id], '前提: 土地も区画も番号 1（true は 1 と読む）');
+
+        foreach (['1.0', 'true'] as $typed) {
+            $response = $this->sendJsonBody($this->propertyEditForm($property), ['re_procurement_id' => $typed]);
+
+            $this->assertNotSame(422, $response->status(), "JSON の {$typed} で断られた: " . $response->getContent());
+            $response->assertRedirect();
+            $this->assertSame([1, 1], [$property->fresh()->re_procurement_id, $property->fresh()->re_procurement_lot_id]);
+        }
+    }
+
+    public function test_a_sold_property_on_an_old_screen_keeps_its_lot_with_a_plus_signed_id(): void
+    {
+        [$property, $land, $lot] = $this->propertyOnLand(true);
+        $url = route('housing.properties.edit', $property);
+        // 区画を足す前に開いた画面（区画の欄が空）を、仕入れ案件の番号を +N にして送る（lotKeptFor）
+        $form = $this->fill($this->propertyEditForm($property), ['re_procurement_id' => '+' . $land->id, 're_procurement_lot_id' => '']);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertFlash($html, 'success', '建売物件「HS-001」を更新しました。');
+        $this->assertSame($lot->id, $property->fresh()->re_procurement_lot_id);
+    }
+
+    public function test_a_contracted_order_on_land_saves_with_a_plus_signed_id(): void
+    {
+        $land = $this->landProcurement();
+        $lot = $this->procurementLot($land, ['status' => 'sold']);
+        $order = $this->customOrder(['status' => 'contracted', 'land_source_type' => 'procurement', 're_procurement_id' => $land->id, 're_procurement_lot_id' => $lot->id]);
+        $url = route('housing.custom-orders.edit', $order);
+        $form = $this->fill($this->orderEditForm($order), ['re_procurement_id' => '+' . $land->id, 'notes' => '照明は別途']);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertFlash($html, 'success', '注文住宅案件「CO-001」を更新しました。');
+        $order->refresh();
+        $this->assertSame([$land->id, $lot->id, '照明は別途'], [$order->re_procurement_id, $order->re_procurement_lot_id, $order->notes]);
+    }
 }

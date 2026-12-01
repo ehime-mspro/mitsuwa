@@ -132,6 +132,48 @@ class LandCostAutoTest extends HousingScreenTestCase
     }
 
     // ============================================================
+    // 番号の書き方（integer の規則と同じに読む。Bug #154 の追記）
+    // ⚠ 保存値（12,345,678）と計算値（土地の原価 30,000,000）は違う値にする（同じだと計算し直しても緑。Bug #146 の追記）
+    // ============================================================
+
+    private const SAVED_ON_LAND = 12345678;
+
+    /** 土地（区画 1 つ・原価 30,000,000）に紐づく手動 OFF の建売（保存値 12,345,678） */
+    private function automaticPropertyOnLand(): HsProperty
+    {
+        $land = $this->landProcurement();
+        $lot = $this->procurementLot($land);
+
+        return $this->property([
+            'land_source_type' => 'procurement', 're_procurement_id' => $land->id, 're_procurement_lot_id' => $lot->id,
+            'land_cost' => self::SAVED_ON_LAND, 'is_land_cost_manual' => false,
+        ]);
+    }
+
+    public function test_a_plus_signed_id_is_not_a_link_change(): void
+    {
+        $property = $this->automaticPropertyOnLand();
+        $form = $this->fill($this->propertyEditForm($property), ['re_procurement_id' => '+' . $property->re_procurement_id, 'notes' => '外構は別途']);
+
+        $html = $this->saveProperty($property, $form);
+
+        $this->assertFlash($html, 'success', '建売物件「HS-001」を更新しました。');
+        $property->refresh();
+        $this->assertSame([self::SAVED_ON_LAND, '外構は別途'], [$property->land_cost, $property->notes], '同じ仕入れ案件（+N）なのに土地原価を計算し直した');
+    }
+
+    public function test_a_json_true_id_keeps_the_saved_value(): void
+    {
+        $property = $this->automaticPropertyOnLand();
+        $this->assertSame([1, 1], [$property->re_procurement_id, $property->re_procurement_lot_id], '前提: 土地も区画も番号 1（true は 1 と読む）');
+
+        $response = $this->sendJsonBody($this->propertyEditForm($property), ['re_procurement_id' => 'true']);
+
+        $this->assertNotSame(422, $response->status(), 'JSON の true で断られた: ' . $response->getContent());
+        $this->assertSame(self::SAVED_ON_LAND, $property->fresh()->land_cost, 'JSON の true で土地原価が動いた');
+    }
+
+    // ============================================================
     // 注文住宅の編集
     // ============================================================
 

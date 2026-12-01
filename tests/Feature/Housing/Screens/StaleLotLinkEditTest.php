@@ -129,6 +129,8 @@ class StaleLotLinkEditTest extends HousingScreenTestCase
             '同じ土地・区画が null'     => [['procurement', 'A', null], true],
             '同じ土地・区画が空の文字'  => [['procurement', 'A', ''], true],
             '同じ土地（先頭の 0）'       => [['procurement', '0A', null], true],
+            '同じ土地（+N）'             => [['procurement', '+A', null], true],
+            '同じ土地（JSON の N.0）'    => [['procurement', 'A.0', null], true],
             'ほかの土地'                 => [['procurement', 'B', null], false],
             '区画を送った'               => [['procurement', 'A', 'L2'], false],
             '区画が配列'                 => [['procurement', 'A', ['x']], false],
@@ -151,7 +153,7 @@ class StaleLotLinkEditTest extends HousingScreenTestCase
         [$type, $procurement, $lotId] = $sent;
         $input = [
             'land_source_type' => $type,
-            're_procurement_id' => match ($procurement) { 'A' => (string) $land->id, '0A' => '0' . $land->id, 'B' => (string) $other->id },
+            're_procurement_id' => match ($procurement) { 'A' => (string) $land->id, '0A' => '0' . $land->id, '+A' => '+' . $land->id, 'A.0' => (float) $land->id, 'B' => (string) $other->id },
             're_procurement_lot_id' => $lotId === 'L2' ? (string) $second->id : $lotId,
         ];
 

@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Enums\HousingLandSourceType;
+use App\Support\IntegerRuleId;
 
 /**
  * 契約のある建売・注文住宅の土地の紐付け（種別・区画・仕入れ案件）は変えさせない（判断待ち ④・案 B）。
@@ -80,11 +81,16 @@ trait LocksLandAfterContract
         ];
     }
 
-    /** id を比べる文字に（数字だけの文字は先頭の 0 を落とす。手で組んだ送信の「05」も 5 と同じ） */
+    /**
+     * id を比べる文字に。入力チェックの 'integer' の規則と同じに読む（「+9」・前後の空白・JSON の 9.0 と true も 9・1。
+     * 数字だけでしか読まないと、入力チェックを通った同じ番号を違う紐付けとみなし、固定の断り・土地原価の計算し直しを誤る。Bug #154 の追記）。
+     * 読めない値は今までどおり（数字だけの文字は先頭の 0 を落とす＝手で組んだ送信の「05」も 5 と同じ／ほかの文字はそのまま）。
+     */
     private static function idText(mixed $id): ?string
     {
-        if (is_int($id)) {
-            return (string) $id;
+        $int = IntegerRuleId::read($id);
+        if ($int !== null) {
+            return (string) $int;
         }
         if (! is_string($id) || $id === '') {
             return null;

@@ -18,6 +18,7 @@ use App\Models\ReProjectLot;
 use App\Models\User;
 use Database\Seeders\DepartmentSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\Concerns\ComposesScreenForms;
 use Tests\Concerns\CreatesRealEstateSchema;
 use Tests\Concerns\CreatesSurveyQuestionSchema;
@@ -89,6 +90,29 @@ abstract class HousingScreenTestCase extends TestCase
     {
         $text = preg_quote(e($message), '/');
         $this->assertSame(1, preg_match('/<li>\s*' . $text . '\s*<\/li>/u', $html), "入力エラーに「{$message}」が出ていない");
+    }
+
+    /**
+     * 描いた画面のフォームを、手で組んだ JSON の本文で送る（$typed は 欄 => JSON の書き方。例: ['re_procurement_id' => 'true']）。
+     * ⚠ PHP の json_encode は 1.0 を "1" と書くので、文字でない値は本文を文字で組む（Bug #154 と同じ形）。
+     *   送り方はフォームの _method（なければ method）。
+     */
+    protected function sendJsonBody(array $form, array $typed): TestResponse
+    {
+        $fields = $form['fields'];
+        $keys = array_keys($typed);
+        foreach ($keys as $i => $key) {
+            $fields[$key] = "__typed_{$i}__";
+        }
+        $body = json_encode($fields, JSON_UNESCAPED_UNICODE);
+        foreach ($keys as $i => $key) {
+            $body = str_replace('"__typed_' . $i . '__"', $typed[$key], $body, $count);
+            $this->assertSame(1, $count, "JSON の本文に「{$key}」を置けなかった");
+        }
+        $method = strtoupper($form['fields']['_method'] ?? $form['method']);
+
+        return $this->actingAs($this->user)->call($method, $form['action'], [], [], [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body);
     }
 
     /** 買主の選択欄で $buyer を選ぶ（画面の onSelect() が顧客名を入れる）。composedForm() の入れ子に渡す JS */
