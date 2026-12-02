@@ -316,6 +316,27 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
         $this->assertSame($this->project->id, $contract->project_id);
     }
 
+    /**
+     * 整数でない分譲地の番号（手で組んだフォームの「9.0」）は、分譲地の誤りとして断る（2026-12-02）。
+     * 直す前は exists が DB で数として比べて通し、区画の欄に「選択された区画は存在しません。」だけが出ていた（区画は正しいのに）。
+     * 分譲地の番号が読めないときは、区画の欄にその文を重ねない。
+     * ⚠ JSON の本文の数の 9.0 は integer の規則も 9 と読む（filter_var）ので、分譲地 9 として通る（土地の区画の Ruling 6 と同じ）
+     */
+    public function test_a_non_integer_project_id_is_refused_as_the_project(): void
+    {
+        $before = ReContract::count();
+        $url = route('realestate.contracts.create');
+        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[3]);
+        $form = $this->fill($form, ['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01', 'project_id' => $this->project->id . '.0']);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, '分譲地は整数で入力してください。');
+        $this->assertStringNotContainsString(e(self::LOT_OF_ANOTHER_PROJECT), $html, '区画は正しいのに「区画は存在しません」が重なった');
+        $this->assertSame($before, ReContract::count(), '整数でない分譲地の番号で契約が保存された');
+        $this->assertSame('on_sale', $this->lots[3]->fresh()->status->value);
+    }
+
     // ============================================================
     // 編集画面で分譲地を選び直して戻しても、今の区画を選べる（Bug #153 の範囲外）
     // ============================================================
