@@ -335,7 +335,9 @@
     </div>
 {{-- スクリプトは @section 内にインラインで置く（@push('scripts') へは移していない）。
      ⚠ 2026-07-26 に layouts/app.blade.php へ @stack('scripts') を追加したので push も使えるが、
-       インラインで正常動作しているため移行していない（Bug #28） --}}
+       インラインで正常動作しているため移行していない（Bug #28）
+     アップロードが 419・401・403 で断られたときの文は、ほかの画面と同じ部品 _ajax_save_failure が作る（2026-12-02） --}}
+@include('_partials._ajax_save_failure')
 <script>
 function housingFileManager() {
     return {
@@ -393,8 +395,9 @@ function housingFileManager() {
                     return;
                 }
                 self.uploadSuccess = false;
-                if (result.status === 419) {
-                    self.uploadMessage = 'セッションが切れました。ページを再読込してください。';
+                var shared = ajaxSaveFailureMessage(result.status, result.data, 'アップロードできませんでした。', null);
+                if (shared !== null) {
+                    self.uploadMessage = shared;
                 } else if (result.status === 422 && result.data && result.data.errors) {
                     var keys = Object.keys(result.data.errors);
                     self.uploadMessage = keys.length > 0

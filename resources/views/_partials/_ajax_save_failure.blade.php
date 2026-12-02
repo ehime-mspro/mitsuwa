@@ -1,6 +1,7 @@
 {{--
     断られた保存（GET 以外）の Ajax の文を作る関数（設計メモ 2026-11-26-save-ajax-403-design.md）。一覧のステータスの小窓
-    （仕入れ案件・分譲地・建売）・契約の画面の買主の小窓（登録・重複の確認）・仕入れ先の簡易登録・XMLHttpRequest の部品
+    （仕入れ案件・分譲地・建売）・契約の画面の買主の小窓（登録・重複の確認）・仕入れ先の簡易登録・建売の詳細のファイルの
+    アップロード（2026-12-02。fallback に null を渡し、null なら今の 422 などの文へ進む）・XMLHttpRequest の部品
     buyers/_xhr_failure_message（買主一覧のランク変更・登録画面の「この部署に取り込む」）が読む。
 
     ajaxSaveFailureMessage(status, body, failed, fallback) の決まり（failed は「ランクを変更できませんでした。」の形の 1 文）:

@@ -223,21 +223,23 @@ class SupplierScreensTest extends RealEstateScreenTestCase
         $this->assertSame(0, ReSupplier::count());
     }
 
-    /** 419 は今までどおり仕入れ先の簡易登録の独自の文を出す（サーバーの文にも 403 の形にもしない） */
-    public function test_the_quick_registration_keeps_its_own_message_for_419(): void
+    /**
+     * 419 はほかの画面と同じく、サーバーの日本語の文だけを小窓に出す（部品 _ajax_save_failure の決まり 1。Bug #137）。
+     * 本文が JSON でない 419 は、ほかの番号と同じ番号つきの文。直す前は独自の文「セッションが切れました。ページを再読込してください。」
+     */
+    public function test_the_quick_registration_says_the_shared_message_for_419(): void
     {
         $html = $this->htmlOf(route('realestate.procurements.create'));
-        $withPicker = ['function supplierPicker('];
-        $own = 'セッションが切れました。ページを再読込してください。';
+        $withPicker = ['function supplierPicker(', 'function ajaxSaveFailureMessage('];
 
         $after = $this->driveAlpine($html, 'procurementForm', 'procurementForm()', self::QUICK, [$this->htmlResponse(419)], true, ['quickError', 'quickModalOpen'], $withPicker);
-        $this->assertSame([$own, true], $after['evaluated'], '本文が HTML の 419');
+        $this->assertSame(['登録に失敗しました（419）', true], $after['evaluated'], '本文が HTML の 419');
 
         $request = $this->driveAlpine($html, 'procurementForm', 'procurementForm()', self::QUICK, [], true, [], $withPicker)['requests'][0];
         $this->enforceCsrfToken();
         $response = $this->sendCaptured($this->withExpiredToken($request))->assertStatus(419);
         $after = $this->driveAlpine($html, 'procurementForm', 'procurementForm()', self::QUICK, [$this->asFetchResponse($response)], true, ['quickError', 'quickModalOpen'], $withPicker);
-        $this->assertSame([$own, true], $after['evaluated'], '本物の 419');
+        $this->assertSame([self::EXPIRED_JSON_MESSAGE, true], $after['evaluated'], '本物の 419');
         $this->assertSame(0, ReSupplier::count());
     }
 

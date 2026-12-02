@@ -285,6 +285,96 @@ class PropertyScreensTest extends HousingScreenTestCase
     }
 
     // ============================================================
+    // 詳細のファイルのアップロードが断られたときの文（2026-12-02。ほかの画面と同じ部品 _ajax_save_failure の言い方）
+    // ============================================================
+
+    /** 詳細の「アップロード」でファイルを選んだときの手順（画面の JS は FormData で送り、本文を text() で読む） */
+    private const UPLOAD_STEPS = 'data.uploadFile({ target: { files: [{ name: "図面.pdf", size: 8 }], value: "x" } }, "other");';
+
+    /** @return array{0: string, 1: array} [詳細の HTML, 画面の JS が組んだアップロードの要求] */
+    private function uploadRequest(HsProperty $property): array
+    {
+        $html = $this->htmlOf(route('housing.properties.show', $property));
+        $request = $this->driveAlpine($html, 'housingFileManager', 'housingFileManager()', self::UPLOAD_STEPS)['requests'][0];
+        $this->assertSame(['POST', route('housing.properties.files.store', $property)], [$request['method'], $request['url']]);
+
+        return [$html, $request];
+    }
+
+    /** @return array{0: mixed, 1: mixed, 2: mixed} [uploadMessage, uploadSuccess, その種類のファイルの数] */
+    private function uploadAnswered(string $html, array $response): array
+    {
+        return $this->driveAlpine($html, 'housingFileManager', 'housingFileManager()', self::UPLOAD_STEPS, [$response], true,
+            ['uploadMessage', 'uploadSuccess', 'files.other.length'], withScripts: [self::SAVE_FAILURE_SCRIPT])['evaluated'];
+    }
+
+    /**
+     * 画面を開いたまま時間がたったか、ほかの画面でログアウトしたあとにアップロードすると、ほかの画面と同じサーバーの文だけを出す
+     * （Bug #137。直す前は独自の文「セッションが切れました。ページを再読込してください。」）。本文が JSON でない 419 は番号つきの今の文
+     */
+    public function test_a_file_upload_after_the_session_expired_says_the_shared_message(): void
+    {
+        Storage::fake('public');
+        $property = $this->property();
+        [$html, $request] = $this->uploadRequest($property);
+
+        $this->enforceCsrfToken();
+        $response = $this->sendCaptured($this->withExpiredToken($request))->assertStatus(419);
+
+        $this->assertSame([self::EXPIRED_JSON_MESSAGE, false, 0], $this->uploadAnswered($html, $this->asFetchResponse($response)));
+        $this->assertSame(['アップロード失敗（HTTP 419）', false, 0], $this->uploadAnswered($html, $this->htmlResponse(419)), '本文が HTML の 419');
+        $this->assertSame(0, HsPropertyFile::count());
+    }
+
+    /** ほかの画面でパスワードを変えたあとにアップロードすると 401。サーバーの文だけを出す（直す前は「アップロード失敗: 」を前に付けていた） */
+    public function test_a_file_upload_after_the_password_changed_elsewhere_says_why(): void
+    {
+        Storage::fake('public');
+        $property = $this->property();
+        [$html, $request] = $this->uploadRequest($property);
+
+        $this->changePasswordElsewhere();
+        $response = $this->sendCaptured($request)->assertUnauthorized();
+
+        $this->assertSame([self::SIGNED_OUT_JSON_MESSAGE, false, 0], $this->uploadAnswered($html, $this->asFetchResponse($response)));
+        $this->assertSame(0, HsPropertyFile::count());
+    }
+
+    /** 画面を開いたあとで役割が一般担当に変わってからアップロードすると 403。「アップロードできませんでした。」＋理由 */
+    public function test_a_file_upload_by_a_user_who_lost_the_permission_says_why(): void
+    {
+        Storage::fake('public');
+        $property = $this->property();
+        [$html, $request] = $this->uploadRequest($property);
+
+        $this->user->role = UserRole::Staff;
+        $this->user->save();
+        $response = $this->sendCaptured($request)->assertForbidden();
+
+        $this->assertSame(['アップロードできませんでした。このページへのアクセス権限がありません。', false, 0],
+            $this->uploadAnswered($html, $this->asFetchResponse($response)));
+        $this->assertSame(0, HsPropertyFile::count());
+    }
+
+    /**
+     * ログインや権限と関係の無い断り（入力チェックの 422）は、今までどおりサーバーの入力エラーの文を出す（直しすぎを止める）。
+     * 道具の FormData はファイルを名前の文字で送るので、file の欄が「ファイルでない」で断られる
+     */
+    public function test_a_file_upload_refused_by_the_input_check_keeps_the_reason(): void
+    {
+        Storage::fake('public');
+        $property = $this->property();
+        [$html, $request] = $this->uploadRequest($property);
+
+        $response = $this->sendCaptured($request)->assertUnprocessable();
+        $reason = $response->json('errors.file.0');
+        $this->assertIsString($reason);
+
+        $this->assertSame([$reason, false, 0], $this->uploadAnswered($html, $this->asFetchResponse($response)));
+        $this->assertSame(0, HsPropertyFile::count());
+    }
+
+    // ============================================================
     // 権限の無い操作のボタンを出さない（H7）
     // ============================================================
 

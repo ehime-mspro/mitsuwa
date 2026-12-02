@@ -233,10 +233,6 @@ function supplierPicker() {
                 })
             })
             .then(function(res) {
-                if (res.status === 419) {
-                    self.quickError = 'セッションが切れました。ページを再読込してください。';
-                    return null;
-                }
                 return res.json().then(function(data) {
                     return { status: res.status, data: data };
                 }).catch(function() {
@@ -261,8 +257,7 @@ function supplierPicker() {
                     }
                     self.quickError = firstError || result.data.message || '入力内容に誤りがあります。';
                 } else {
-                    // 文は部品 _ajax_save_failure が作る（401 はサーバーの日本語の理由・403 は「登録できませんでした。」＋理由・ほかは番号つきの今の文）。
-                    // 419 は上で独自の文を出して止まるので、ここには来ない
+                    // 文は部品 _ajax_save_failure が作る（419・401 はサーバーの日本語の理由・403 は「登録できませんでした。」＋理由・ほかは番号つきの今の文）
                     self.quickError = ajaxSaveFailureMessage(result.status, result.data, '登録できませんでした。', '登録に失敗しました（' + result.status + '）');
                 }
             })
