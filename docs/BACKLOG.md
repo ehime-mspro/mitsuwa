@@ -8044,6 +8044,48 @@ Bug #153 の節の範囲外に残した「不動産の契約の編集画面で�
 
 ⚠ `origin/13.x` への push は反映のときはしていない。
 
+## 🚧 既存の部品の既知の弱点を直す 3 回目（今の大きな版の中で更新）— 本番未反映
+
+前回（2026-11-19・上の「既存の部品の既知の弱点を直す 2 回目」の節）から 2 週間で、`composer audit --locked` が **5 件（3 部品・2026-11-25 公表）**を出した（2026-12-02）。
+利用者の指示（2026-12-02「H で進めてください」）で、前回と同じ形で直した。作業場所 `.claude/worktrees/deps-audit-1202`・枝 `deps-audit-1202`（13.x = `e65e9167` から）。
+**`composer.json`・`app/`・`resources/`・`routes/`・DB の変更は無し**（変わったのは `composer.lock` だけ）。
+
+| 部品 | 前 | 後 | 知らせ |
+|---|---|---|---|
+| `symfony/mailer` | v7.4.22 | **v7.4.24** | 2 件（STARTTLS の直後にサーバーが割り込ませた応答を信じる／`require_tls` を中間者がすり抜ける） |
+| `symfony/routing` | v7.4.23 | v7.4.24 | 2 件（UrlGenerator が別のホストの URL を作る） |
+| `symfony/http-kernel` | v7.4.23 | v7.4.25 | 1 件（`asset()`・`absolute_url()` の inline fragments） |
+| 依存で上がるもの | — | — | `egulias/email-validator` 4.0.4 → 4.0.5・`symfony/http-foundation` v7.4.23 → v7.4.25・`symfony/mime` v7.4.22 → v7.4.24・`symfony/var-dumper` v7.4.22 → v7.4.24（どれも本番用の部品） |
+
+- 更新のコマンド（作業場所の cwd・**PHP 8.3 を名指し**）: `/opt/homebrew/opt/php@8.3/bin/php /opt/homebrew/bin/composer update symfony/http-kernel symfony/mailer symfony/routing --with-dependencies --no-scripts`（大きな版は上げない。`composer.json` に `config.platform` が無いので、手元の既定の `php`〈8.5〉で解決すると 8.4 以上を要る版を選びうる。上がった 7 部品はどれも PHP 8.1〜8.2 以上で、`check-platform-reqs --lock` も通る）
+- 新しく入る部品・消える部品は無い
+- **当たる可能性が高いのは mailer の 2 件**: 本番のメール（決裁の通知・パスワード再発行・バックアップの失敗の知らせ）は SMTP 587 の STARTTLS で送る。新しい版は、STARTTLS の 220 の応答のあとに余分なデータが届いていたら TLS を始めずに止める（「Unable to connect with STARTTLS: the server sent unexpected data before the TLS handshake.」）。ふつうの SMTP サーバーはこの余分なデータを送らないので、本番のメールはこれまでどおり送れる見込み（反映のあと、`ops:mail-test` で確かめられる）
+- routing の 2 件は UrlGenerator（Laravel は自前の URL 作り）・http-kernel の 1 件は Symfony の `asset()`（アプリは使っていない）で、直接は当たらない見込み
+
+### 中身の確かめ（main repo の古い部品と並べて読んだ）
+
+- **routing**: 本番の `route:cache` が使う `CompiledUrlMatcherDumper` も変わった（ホスト名つきのルート・要件の名前つきのグループ・末尾の `//`・別のホストへの転送の扱い）。この作業場所で新旧の部品のそれぞれで `route:cache` を作って比べると、名前の無いルートに毎回ランダムに付く名前（`generated::…` 9 か所）を伏せれば**バイト単位で同じ**（709,582 バイト）＝本番のルートのキャッシュは変わらない。アプリにホスト名つきのルート（`->domain(`）は 0 件
+- **http-foundation**: 相対の URL の作り方（先頭のバックスラッシュ・空白を `./` で守る）・`If-Modified-Since` などの日付の見出しの読み方・サブリクエストの信頼するプロキシ・`IpUtils` のネットマスクの検査・`ParameterBag::filter()` の options の扱い。アプリの書き方に当たるものは見当たらない
+- **mime**: 宛先の名前が「0」のとき名前を落とさない など（空の判定を厳密に）
+- **egulias/email-validator**: ドメインのリテラル（`a@[127.0.0.1]`）の後ろに続く文字を断る（入力チェックの `email` が使う）
+
+### 検証
+
+- `composer audit --locked`: **5 件 → 0 件**
+- 全件 **OK (5937 tests, 72799 assertions)**（PHP 8.3・`--display-phpunit-deprecations` で警告なし・5 分 32 秒・181.50 MB。上げる前と同じ本数）
+- コンパイル済みビュー（Blade のコンパイラは変わらないが、上の部品を読む）: **329 本 / INVALID 0**
+- 画面・アプリのコードは変えていないので、実ブラウザの確認はしていない
+
+### 本番反映の手順（前回と同じ）
+
+**DB 変更なし・新しいアプリのクラスなし・新しい部品なし**。どの段も利用者の一言の承認を取ってから。
+
+1. 反映の前に本番を読む: `symfony/mailer`・`symfony/routing`・`symfony/http-kernel` の版・`vendor/composer/installed.json` の md5 が手元の今の vendor と一致・`laravel.log` が Nov 18 01:45（3333 行）のまま・ログイン画面 200
+2. main repo で `13.x` を早送り → `composer install --no-dev` → `composer dump-autoload --no-dev --optimize`（どちらも main repo の cwd・PHP 8.3 で。⚠ `vendor/bin/phpunit` が無いことを確かめる）
+3. `./deploy.sh`（vendor の部品が送られる）
+4. 反映の後に本番を読む: 部品の版・`installed.json`・`composer.lock` の md5・コンパイル済みビューの lint・`laravel.log`・ログイン画面
+- ⚠ 戻すときは、`e65e9167` で main repo の `composer install --no-dev` をし直して `./deploy.sh` する（表の変更が無いのでそのまま戻せる）
+
 ## バックログ完了状況
 
 優先度 1〜5 のすべてのバックログ項目が本番稼働中。周辺ビル調査は第1段（2026-08-17）・
