@@ -5,6 +5,7 @@ namespace Tests\Feature\RealEstate\Screens;
 use App\Models\HsProperty;
 use App\Models\ReContract;
 use App\Models\ReProject;
+use App\Models\ReProjectCost;
 use App\Models\ReProjectLot;
 
 /**
@@ -389,5 +390,92 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
         $contract->refresh();
         $this->assertSame([$this->project->id, $this->lots[1]->id], [$contract->project_id, $contract->lot_id]);
         $this->assertSame('sold', $this->lots[1]->fresh()->status->value, '今の区画が成約でなくなった');
+    }
+
+    // ============================================================
+    // 分譲地を選び直して元の分譲地・元の区画に戻したら、保存済みの原価と土地の契約金額に戻す（利用者の決定 G-ア）
+    // ============================================================
+
+    /** 区画の選択欄の @change の式（画面が区画を選んだときに呼ぶもの。テストはこの式をそのまま呼ぶ＝配線を外すと落ちる） */
+    private function lotSelectChange(string $html): string
+    {
+        $this->assertSame(1, preg_match('/<select name="lot_id"[^>]*>/', $html, $tag), '区画の選択欄が無い');
+        $this->assertSame(1, preg_match('/@change="([^"]+)"/', $tag[0], $change), '区画の選択欄に @change が無い（区画を選んでも保存済みの金額に戻せない）');
+
+        return $change[1];
+    }
+
+    /**
+     * 区画 1 の契約の編集画面で、$switches の分譲地（'' は「選択してください」）へ順に替えてから平井分譲地に戻し、区画 $lot を選んだフォーム。
+     * 平井分譲地には原価 25,000,000 円（5 区画で 1 区画あたり 5,000,000 円）を入れておく（保存済みの原価 8,000,000 円と違う値にする）。
+     * $lotBeforeResponses なら、平井分譲地に戻した直後（区画と原価の応答が返る前）に区画を選ぶ。
+     *
+     * @param  array<int, string>  $switches
+     * @return array{0: ReContract, 1: array, 2: string}  契約・フォーム・画面の URL
+     */
+    private function switchedAndBackForm(array $switches, ReProjectLot $lot, bool $lotBeforeResponses = false): array
+    {
+        $contract = $this->soldContractOnLot1();
+        ReProjectCost::create(['project_id' => $this->project->id, 'cost_item_id' => $this->surveyItem->id, 'estimated_amount' => 25000000]);
+        $url = route('realestate.contracts.edit', $contract);
+        $html = $this->htmlOf($url);
+        $change = $this->lotSelectChange($html);
+
+        // 前の応答が返ってから次へ進む（setImmediate で入れ子にする）
+        $chooseLot = 'data.lotId = "' . $lot->id . '"; data.' . $change . ';';
+        $steps = 'data.projectId = "' . $this->project->id . '"; data.onProjectChange(); '
+            . ($lotBeforeResponses ? $chooseLot : 'setImmediate(function () { ' . $chooseLot . ' });');
+        foreach (array_reverse($switches) as $projectId) {
+            $steps = 'data.projectId = "' . $projectId . '"; data.onProjectChange(); setImmediate(function () { ' . $steps . ' });';
+        }
+
+        $requests = $this->driveAlpine($html, 'contractEditForm', 'contractEditForm()', $steps)['requests'];
+        $responses = array_map(fn (array $request) => $this->asFetchResponse($this->sendCaptured($request)), $requests);
+        $form = $this->browserForm($html, 'action="' . route('realestate.contracts.update', $contract) . '"', 'contractEditForm', $steps, $responses);
+
+        return [$contract, $form, $url];
+    }
+
+    public function test_switching_the_project_away_and_back_restores_the_saved_amounts(): void
+    {
+        $other = $this->anotherProjectLot()->project;
+        [$contract, $form, $url] = $this->switchedAndBackForm(['', (string) $other->id], $this->lots[1]);
+
+        $this->assertSame(
+            [(string) $this->lots[1]->id, '8000000', '10000000'],
+            [$form['fields']['lot_id'], $form['fields']['cost_amount'], $form['fields']['contract_amount_land']],
+            '元の分譲地・元の区画に戻したのに、保存済みの原価・土地の契約金額に戻っていない'
+        );
+
+        $after = $this->landed($this->submit($this->fill($form, ['memo' => '分譲地を選び直して戻した']), $url));
+
+        $this->assertFlash($after, 'success', '契約情報を更新しました。');
+        $contract->refresh();
+        $this->assertSame([8000000, 10000000], [$contract->cost_amount, $contract->contract_amount_land]);
+    }
+
+    /** 原価の応答が区画を選んだあとで返っても、保存済みの原価のまま（応答で 1 区画あたりの原価に上書きしない） */
+    public function test_the_cost_response_after_choosing_the_saved_lot_keeps_the_saved_amounts(): void
+    {
+        $other = $this->anotherProjectLot()->project;
+        [, $form] = $this->switchedAndBackForm([(string) $other->id], $this->lots[1], lotBeforeResponses: true);
+
+        $this->assertSame(
+            [(string) $this->lots[1]->id, '8000000', '10000000'],
+            [$form['fields']['lot_id'], $form['fields']['cost_amount'], $form['fields']['contract_amount_land']],
+            '区画を選んだあとで返った原価の応答が、保存済みの原価を上書きした'
+        );
+    }
+
+    /** 戻った分譲地でほかの区画を選んでいるあいだは今どおり（1 区画あたりの原価のまま。土地の契約金額は空にしたまま） */
+    public function test_another_lot_of_the_saved_project_keeps_the_per_lot_cost(): void
+    {
+        $other = $this->anotherProjectLot()->project;
+        [, $form] = $this->switchedAndBackForm(['', (string) $other->id], $this->lots[3]);
+
+        $this->assertSame(
+            [(string) $this->lots[3]->id, '5000000', ''],
+            [$form['fields']['lot_id'], $form['fields']['cost_amount'], $form['fields']['contract_amount_land']]
+        );
     }
 }

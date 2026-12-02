@@ -89,7 +89,7 @@
                     </div>
                     <div class="fg">
                         <label>区画 <span class="req">*</span></label>
-                        <select name="lot_id" x-model="lotId">
+                        <select name="lot_id" x-model="lotId" @change="onLotChange()">
                             <option value="">— PJ選択後に表示 —</option>
                             <template x-for="lot in lotsData" :key="lot.id">
                                 <option :value="lot.id" :selected="String(lot.id) === String(lotId)" x-text="'区画' + lot.lot_number + (lot.selling_price ? '（' + Number(lot.selling_price).toLocaleString() + '円）' : '')"></option>
@@ -303,6 +303,13 @@ function contractEditForm() {
         grossProfit: null,
         profitRate: null,
         lotsData: @json($lots ?? []),
+        // 保存済みの分譲地・区画と金額（DB の値。入力エラーで戻った画面でも同じ）と、この画面で分譲地を選び直したか。
+        // 選び直して元の分譲地・元の区画に戻ったら、保存済みの原価と土地の契約金額に戻す（restoreSavedAmounts。利用者の決定 G-ア）
+        savedProjectId: {{ \Illuminate\Support\Js::from((string) $contract->project_id) }},
+        savedLotId: {{ \Illuminate\Support\Js::from((string) $contract->lot_id) }},
+        savedCostAmount: {{ \Illuminate\Support\Js::from((string) $contract->cost_amount) }},
+        savedLandAmount: {{ \Illuminate\Support\Js::from((string) $contract->contract_amount_land) }},
+        projectSwitched: false,
 
         isProcurement: function() {
             return this.contractType === 'procurement_land'
@@ -466,15 +473,34 @@ function contractEditForm() {
                     self.costAmount = self.hasLotOptions() ? self.lotCostOrBlank() : data.cost_amount; self.calcProfit(); });
         },
 
+        // 分譲地を選び直したあと、元の分譲地・元の区画に戻ったら、保存済みの原価と土地の契約金額に戻す（戻したら true）。
+        // 選び直すと原価は 1 区画あたりの原価で上書きされ、「選択してください」を挟むと土地の契約金額も空になるので、
+        // 戻しても保存済みの値に戻らなかった。ほかの分譲地・ほかの区画を選んでいるあいだは今どおり
+        restoreSavedAmounts: function() {
+            if (!this.projectSwitched || String(this.projectId) !== this.savedProjectId || String(this.lotId) !== this.savedLotId) { return false; }
+            this.costAmount = this.savedCostAmount;
+            this.amountLand = this.savedLandAmount;
+            this.calcProfit();
+            return true;
+        },
+
+        onLotChange: function() {
+            this.restoreSavedAmounts();
+        },
+
         onProjectChange: function() {
             var self = this;
+            self.projectSwitched = true;
             self.lotId = ''; self.lotsData = [];
             if (!self.projectId) { self.costAmount = ''; self.amountLand = ''; self.calcProfit(); return; }
             // 今の契約を渡す（渡さないと、分譲地を選び直して戻したとき、成約で今の契約に取られた区画が一覧から消える）
             fetch('{{ url("/api/realestate/project-lots") }}/' + self.projectId + '?current_contract_id={{ (int) $contract->id }}', { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function(r) { if (!r.ok) { return ajaxGetFailure(r, '分譲地の区画を取得', '分譲地の区画の取得に失敗しました（' + r.status + '）').then(function (message) { alert(message); return null; }); } return r.json(); }).then(function(data) { if (!data) return; self.lotsData = data; });
             fetch('{{ url("/api/realestate/project-lot-cost") }}/' + self.projectId, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
-                .then(function(r) { if (!r.ok) { return ajaxGetFailure(r, '分譲地の原価を取得', '分譲地の原価の取得に失敗しました（' + r.status + '）').then(function (message) { alert(message); return null; }); } return r.json(); }).then(function(data) { if (!data) return; self.propertyName = data.project_name || ''; self.costAmount = data.per_lot_cost; self.calcProfit(); });
+                .then(function(r) { if (!r.ok) { return ajaxGetFailure(r, '分譲地の原価を取得', '分譲地の原価の取得に失敗しました（' + r.status + '）').then(function (message) { alert(message); return null; }); } return r.json(); }).then(function(data) { if (!data) return; self.propertyName = data.project_name || '';
+                    // 元の分譲地・元の区画に戻っていれば保存済みの金額のまま（区画を選んだあとで応答が返ることがある）
+                    if (self.restoreSavedAmounts()) return;
+                    self.costAmount = data.per_lot_cost; self.calcProfit(); });
         },
 
         init: function() {
