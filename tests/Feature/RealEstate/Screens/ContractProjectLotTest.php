@@ -467,6 +467,29 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
         );
     }
 
+    /**
+     * 区画の無い保存済みの契約（古いデータ）でも、ほかの分譲地を選んでいるあいだは保存済みの金額に戻さない
+     * （区画は空どうしで「同じ」になるので、分譲地も保存済みと同じときだけ戻す）
+     */
+    public function test_another_project_is_not_mistaken_for_the_saved_one_without_a_lot(): void
+    {
+        $otherLot = $this->anotherProjectLot();
+        ReProjectCost::create(['project_id' => $otherLot->project_id, 'cost_item_id' => $this->surveyItem->id, 'estimated_amount' => 3000000]);
+        $contract = ReContract::create([
+            'department' => 'realestate', 'contract_type' => 'subdivision_lot', 'status' => 'contracted', 'contract_date' => '2026-09-01',
+            'property_name' => '平井分譲地', 'project_id' => $this->project->id, 'lot_id' => null, 'buyer_id' => $this->buyer()->id,
+            'contract_amount_land' => 10000000, 'cost_amount' => 8000000, 'created_by' => $this->user->id,
+        ]);
+        $html = $this->htmlOf(route('realestate.contracts.edit', $contract));
+        $steps = 'data.projectId = "' . $otherLot->project_id . '"; data.onProjectChange();';
+
+        $requests = $this->driveAlpine($html, 'contractEditForm', 'contractEditForm()', $steps)['requests'];
+        $responses = array_map(fn (array $request) => $this->asFetchResponse($this->sendCaptured($request)), $requests);
+        $form = $this->browserForm($html, 'action="' . route('realestate.contracts.update', $contract) . '"', 'contractEditForm', $steps, $responses);
+
+        $this->assertSame(['', '3000000'], [$form['fields']['lot_id'], $form['fields']['cost_amount']], 'ほかの分譲地なのに保存済みの原価に戻した');
+    }
+
     /** 戻った分譲地でほかの区画を選んでいるあいだは今どおり（1 区画あたりの原価のまま。土地の契約金額は空にしたまま） */
     public function test_another_lot_of_the_saved_project_keeps_the_per_lot_cost(): void
     {
