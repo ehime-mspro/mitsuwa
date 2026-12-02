@@ -58,4 +58,43 @@ class FakeFetchJsonTest extends TestCase
         $this->assertSame(401, $response['status']);
         $this->assertSame(['rejected', 'SyntaxError'], $this->jsonOf($response['body']));
     }
+
+    // ============================================================
+    // text()・FormData（2026-12-02。建売の詳細のファイルのアップロードは本文を text() で読み、FormData で送る）
+    // ============================================================
+
+    /** fetch して text() の結果を out に入れる小さな部品 */
+    private const TEXT_PART = '({ out: null, run: function () { var self = this; fetch("/probe", { method: "POST" })'
+        . '.then(function (r) { return r.text(); })'
+        . '.then(function (text) { self.out = text; }); } })';
+
+    private function textOf(mixed $body): mixed
+    {
+        return $this->driveAlpine('', null, self::TEXT_PART, 'data.run();', [['status' => 419, 'body' => $body]], true, ['out'])['evaluated'][0];
+    }
+
+    /** 本文が文字なら、その文字をそのまま返す（ブラウザの Response.text() と同じ。HTML の 419 など） */
+    public function test_text_returns_a_string_body_as_it_is(): void
+    {
+        $this->assertSame('<!DOCTYPE html><title>x</title>', $this->textOf('<!DOCTYPE html><title>x</title>'));
+        $this->assertSame('', $this->textOf(''));
+    }
+
+    /** 読んだあとの値（asFetchResponse() がサーバーの JSON を読んだ配列）は、JSON の文字に戻して返す（JSON.parse すると元の値） */
+    public function test_text_returns_a_decoded_body_as_json_text(): void
+    {
+        $this->assertSame('{"message":"理由"}', $this->textOf(['message' => '理由']));
+    }
+
+    /** FormData は append した欄を持ち、要求の本文にはフォームの送信と同じ形（a=1&b=x）で残る（ファイルは名前） */
+    public function test_form_data_is_recorded_like_a_form_submission(): void
+    {
+        $part = '({ run: function () { var f = new FormData(); f.append("file", { name: "図面.pdf", size: 8 }); f.append("category", "other");'
+            . ' fetch("/probe", { method: "POST", body: f }); } })';
+
+        $request = $this->driveAlpine('', null, $part, 'data.run();')['requests'][0];
+
+        parse_str((string) $request['body'], $fields);
+        $this->assertSame(['file' => '図面.pdf', 'category' => 'other'], $fields);
+    }
 }

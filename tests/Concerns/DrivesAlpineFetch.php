@@ -606,11 +606,22 @@ trait DrivesAlpineFetch
         function Option(text, value, defaultSelected, selected) {
             return { text: String(text), value: value === undefined ? String(text) : String(value), selected: !!selected };
         }
+        // `new FormData()`（ファイルを送る画面。建売の詳細のアップロード）: append した欄を持ち、要求の本文には
+        // フォームの送信と同じ形（a=1&b=x）で残る（ファイルの欄は名前。sendCaptured() は parse_str で読む）
+        function FormData() { this.entries = []; }
+        FormData.prototype.append = function (name, value) { this.entries.push([String(name), value]); };
+        FormData.prototype.toString = function () {
+            return this.entries.map(function (e) {
+                const value = e[1] !== null && typeof e[1] === 'object' ? e[1].name : e[1];
+                return encodeURIComponent(e[0]) + '=' + encodeURIComponent(String(value));
+            }).join('&');
+        };
         const context = vm.createContext({
             URLSearchParams,
             console,
             XMLHttpRequest,
             Option,
+            FormData,
             location,
             window: {
                 location: location,
@@ -676,6 +687,11 @@ trait DrivesAlpineFetch
                     json() {
                         if (typeof response.body !== 'string') { return Promise.resolve(response.body); }
                         return new Promise(function (resolve) { resolve(JSON.parse(response.body)); });
+                    },
+                    // 本文が文字ならそのまま（HTML の 419 など）。文字でない本文（asFetchResponse() が読んだ値）は JSON の文字に戻す
+                    // （⚠ サーバーの HTML の応答は asFetchResponse() が null にするので 'null' になる＝JSON.parse すると null）
+                    text() {
+                        return Promise.resolve(typeof response.body === 'string' ? response.body : JSON.stringify(response.body));
                     },
                 });
             },
