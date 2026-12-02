@@ -36,6 +36,14 @@ class ReContractController extends Controller
     public const LOT_HELD = '区画を選んでください。この契約は今、区画（:number号地）に紐づいています（画面を開いたあとで紐づけられた可能性があります）。';
 
     /**
+     * 分譲地の契約で新しく選べる区画のステータス（画面の選択肢 lotOptions() と保存の確かめ notSelectableLot() が同じものを使う）。
+     * 今の区画（保存済み）はステータスを問わない（利用者の決定 B-①・Bug #130）。
+     */
+    private const SELECTABLE_LOT_STATUSES = [LotStatus::OnSale, LotStatus::Negotiating];
+
+    public const LOT_NOT_SELECTABLE = 'この区画（:number号地）はステータスが「:status」のため選べません。販売中・商談中の区画を選んでください。';
+
+    /**
      * 契約一覧
      */
     public function index(Request $request)
@@ -581,7 +589,7 @@ class ReContractController extends Controller
 
         return ReProjectLot::where('project_id', $id)
             ->where(function ($q) use ($keepLotId) {
-                $q->whereIn('status', [LotStatus::OnSale->value, LotStatus::Negotiating->value]);
+                $q->whereIn('status', array_map(fn (LotStatus $status) => $status->value, self::SELECTABLE_LOT_STATUSES));
                 if ($keepLotId) {
                     $q->orWhere('id', $keepLotId);
                 }
@@ -589,6 +597,26 @@ class ReContractController extends Controller
             ->whereNotIn('id', ProjectLotClaims::excludedLotIds([$id], $current))
             ->orderBy('lot_number')
             ->get(['id', 'lot_number', 'selling_price', 'status']);
+    }
+
+    /**
+     * 新しく選んだ分譲地の区画が画面の選択肢に出ないステータス（未販売・成約）なら断りの文（選べるなら null）。
+     * 古い画面（開いたあとで区画のステータスが変わった）と手で組んだ送信だけで起きる。
+     * 今の区画（保存済み）はステータスを問わない（成約・食い違ったデータでも、そのまま保存できる。Bug #130）。
+     * 区画の番号は integer の規則と同じに読む（「+5」も 5。Bug #154）。読めない・無い区画は入力チェックが断るので見ない。
+     */
+    private function notSelectableLot(mixed $lotId, ?ReContract $current): ?string
+    {
+        $id = IntegerRuleId::read($lotId);
+        if ($id === null || $id === $this->idOf($current?->getRawOriginal('lot_id'))) {
+            return null;
+        }
+        $lot = ReProjectLot::find($id);
+        if ($lot === null || in_array($lot->status, self::SELECTABLE_LOT_STATUSES, true)) {
+            return null;
+        }
+
+        return strtr(self::LOT_NOT_SELECTABLE, [':number' => (string) $lot->lot_number, ':status' => $lot->status->label()]);
     }
 
     /**
@@ -913,7 +941,9 @@ class ReContractController extends Controller
             // 分譲地の区画も同じ（ProjectLotClaims。今の区画のままの保存は断らない）
             if ($contractType->isSubdivision()) {
                 if (! $validator->errors()->has('lot_id')) {
-                    $refusal = ProjectLotClaims::refusal($request->input('lot_id'), $current, false);
+                    // ほかに取られている区画は、ステータスより先に「誰に取られているか」を出す
+                    $refusal = ProjectLotClaims::refusal($request->input('lot_id'), $current, false)
+                        ?? $this->notSelectableLot($request->input('lot_id'), $current);
                     if ($refusal !== null) {
                         $validator->errors()->add('lot_id', $refusal);
                     }

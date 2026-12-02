@@ -7,6 +7,7 @@ use App\Models\ReContract;
 use App\Models\ReProject;
 use App\Models\ReProjectCost;
 use App\Models\ReProjectLot;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * 不動産の契約（分譲地）の画面で、ほかに取られた分譲地の区画を選ばせない（1 区画 1 件）。
@@ -500,5 +501,138 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
             [(string) $this->lots[3]->id, '5000000', ''],
             [$form['fields']['lot_id'], $form['fields']['cost_amount'], $form['fields']['contract_amount_land']]
         );
+    }
+
+    // ============================================================
+    // 新しく選ぶ区画は販売中・商談中だけ（画面の選択肢と同じ）。今の区画（保存済み）はステータスを問わない（利用者の決定 B-①）
+    // ============================================================
+
+    private const NOT_SELECTABLE = 'この区画（:number号地）はステータスが「:status」のため選べません。販売中・商談中の区画を選んでください。';
+
+    private function notSelectable(int $number, string $status): string
+    {
+        return strtr(self::NOT_SELECTABLE, [':number' => (string) $number, ':status' => $status]);
+    }
+
+    /** @return array<string, array{0: string, 1: string}> 区画のステータス・画面に出す名前 */
+    public static function offSaleStatuses(): array
+    {
+        return ['未販売' => ['unsold', '未販売'], '成約' => ['sold', '成約']];
+    }
+
+    /** 画面を開いたあとで区画 3 が販売中でなくなった（古い画面から送る） */
+    #[DataProvider('offSaleStatuses')]
+    public function test_registering_on_a_lot_that_went_off_sale_after_the_screen_opened_is_refused(string $status, string $label): void
+    {
+        $before = ReContract::count();
+        $url = route('realestate.contracts.create');
+        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[3]);
+        $this->assertSame([(string) $this->lots[3]->id, '12000000'], [$form['fields']['lot_id'], $form['fields']['contract_amount_land']]);
+        $this->lots[3]->update(['status' => $status]);
+        $form = $this->fill($form, ['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01']);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, $this->notSelectable(3, $label));
+        $this->assertSame($before, ReContract::count(), '販売中でない区画で契約が保存された');
+        $this->assertSame($status, $this->lots[3]->fresh()->status->value);
+
+        $again = $this->browserForm($html, 'action="' . route('realestate.contracts.store') . '"', 'contractForm');
+        $this->assertSame('', $again['fields']['lot_id'] ?? '', '選べない区画が選ばれたまま戻っている');
+        $this->assertSame('', $again['fields']['contract_amount_land'] ?? '', '選べない区画が自動で入れた金額が残っている');
+    }
+
+    /** 手で組んだ送信: 画面の選択肢に無い未販売の区画 5 の番号を送る（「+N」でも同じ） */
+    #[DataProvider('lotIdPrefixes')]
+    public function test_a_hand_crafted_unsold_lot_is_refused(string $prefix): void
+    {
+        $before = ReContract::count();
+        $url = route('realestate.contracts.create');
+        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[3]);
+        $form = $this->fill($form, ['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01', 'lot_id' => $prefix . $this->lots[5]->id]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, $this->notSelectable(5, '未販売'));
+        $this->assertSame($before, ReContract::count(), '未販売の区画で契約が保存された');
+        $this->assertSame('unsold', $this->lots[5]->fresh()->status->value);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function lotIdPrefixes(): array
+    {
+        return ['数字だけ' => [''], '「+」付き' => ['+']];
+    }
+
+    /** 商談中の区画は画面の選択肢にあるので、選んで保存できる（直しすぎの守り） */
+    public function test_a_negotiating_lot_can_be_registered(): void
+    {
+        $url = route('realestate.contracts.create');
+        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[4]);
+        $form = $this->fill($form, ['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01']);
+
+        $this->landed($this->submit($form, $url));
+
+        $this->assertNotNull(ReContract::where('lot_id', $this->lots[4]->id)->first(), '商談中の区画で契約が保存されなかった');
+        $this->assertSame('sold', $this->lots[4]->fresh()->status->value);
+    }
+
+    /** 今の区画（保存済み）は、ステータスが何でも（食い違ったデータでも）そのまま保存できる（Bug #130）。「+N」でも同じ */
+    #[DataProvider('currentLotCases')]
+    public function test_the_edit_keeps_its_current_lot_whatever_its_status(string $status, string $prefix): void
+    {
+        $contract = ReContract::where('lot_id', $this->lots[1]->id)->firstOrFail();
+        $this->lots[1]->update(['status' => $status]);
+        $url = route('realestate.contracts.edit', $contract);
+        $form = $this->browserForm($this->htmlOf($url), 'action="' . route('realestate.contracts.update', $contract) . '"', 'contractEditForm');
+        $this->assertSame((string) $this->lots[1]->id, $form['fields']['lot_id']);
+        $form = $this->fill($form, ['memo' => '更新します', 'lot_id' => $prefix . $this->lots[1]->id]);
+
+        $after = $this->landed($this->submit($form, $url));
+
+        $this->assertFlash($after, 'success', '契約情報を更新しました。');
+        $contract->refresh();
+        $this->assertSame([$this->lots[1]->id, '更新します'], [$contract->lot_id, $contract->memo]);
+    }
+
+    /** @return array<string, array{0: string, 1: string}> 今の区画のステータス・区画の番号の前に付ける文字 */
+    public static function currentLotCases(): array
+    {
+        return [
+            '成約' => ['sold', ''],
+            '未販売（食い違ったデータ）' => ['unsold', ''],
+            '未販売で「+N」' => ['unsold', '+'],
+        ];
+    }
+
+    public function test_the_edit_refuses_switching_to_an_unsold_lot(): void
+    {
+        $contract = ReContract::where('lot_id', $this->lots[1]->id)->firstOrFail();
+        $url = route('realestate.contracts.edit', $contract);
+        $needle = 'action="' . route('realestate.contracts.update', $contract) . '"';
+        $form = $this->fill($this->browserForm($this->htmlOf($url), $needle, 'contractEditForm'), ['lot_id' => (string) $this->lots[5]->id]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, $this->notSelectable(5, '未販売'));
+        $this->assertSame($this->lots[1]->id, $contract->fresh()->lot_id);
+        $this->assertSame(['on_sale', 'unsold'], [$this->lots[1]->fresh()->status->value, $this->lots[5]->fresh()->status->value]);
+
+        $again = $this->browserForm($html, $needle, 'contractEditForm');
+        $this->assertSame('', $again['fields']['lot_id'] ?? '', '選べない区画が選ばれたまま戻っている');
+    }
+
+    /** 取られた区画は、ステータスより先に「誰に取られているか」を出す（どちらの断りでも保存はしない） */
+    public function test_a_taken_lot_reports_the_taker_rather_than_its_status(): void
+    {
+        $before = ReContract::count();
+        $form = $this->takenLotForm();
+        $this->lots[3]->update(['status' => 'sold']);
+
+        $html = $this->landed($this->submit($form, route('realestate.contracts.create')));
+
+        $this->assertErrorItem($html, self::TAKEN_BY_PROPERTY);
+        $this->assertStringNotContainsString(e($this->notSelectable(3, '成約')), $html, 'ステータスの断りも並んでいる');
+        $this->assertSame($before, ReContract::count());
     }
 }

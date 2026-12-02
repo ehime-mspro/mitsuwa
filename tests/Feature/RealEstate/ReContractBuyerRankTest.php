@@ -3,6 +3,7 @@
 namespace Tests\Feature\RealEstate;
 
 use App\Enums\BuyerRank;
+use App\Enums\LotStatus;
 use App\Enums\ProcurementStatus;
 use App\Enums\ProjectStatus;
 use App\Enums\RealEstatePropertyType;
@@ -115,6 +116,8 @@ class ReContractBuyerRankTest extends TestCase
             'lot_number' => 1,
             'area_sqm'   => 132.69,
             'area_tsubo' => 40.13,
+            // 契約の画面で選べる区画（販売中・商談中）にする。既定の「未販売」は保存の確かめで断られる（Bug #156）
+            'status'     => LotStatus::OnSale->value,
         ]);
     }
 
