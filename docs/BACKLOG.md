@@ -8097,8 +8097,9 @@ Bug #153 の節の範囲外に残した「不動産の契約の編集画面で�
 | 3 `./deploy.sh` | 2026-12-02 09:24 ごろ終了（日本時間） | exit 0・6 段すべて。送ったのは `composer.lock`・読み込みの表 4 本・7 部品のフォルダ・ビルドだけ（アプリのコードは 0 本）。CSS・JS の名前は前と同じ（ビルドの警告 1 件は以前からの Google Fonts の `@import`）。部品の名簿の作り直しと 3 つのキャッシュとも成功 |
 | 4 外からの確かめ（ログインしない・送らない） | ログイン画面・ダッシュボード・自社の GET の JSON | ログイン画面 200・`app-o1yvrcrl.css` を読む ／ ダッシュボードはログイン画面へ 302 ／ GET の JSON は 401（英語のまま＝Bug #137 の決めどおり） |
 | 5 本番の読み取り（反映のあと・読むだけ） | md5・版・ビュー・記録・キャッシュ・部品の読み込み | `installed.json`（`3f56ed33…`）・`composer.lock`（`fb3b7cd1…`）・`autoload_static.php`（`cc707277…`）が手元と **md5 で一致** ／ 7 部品とも新しい版・部品 96 ／ `vendor/bin/phpunit` は無い ／ コンパイル済みビュー **330 本 / INVALID 0**（手元の 329 本＋本番に残る `components/app-layout`）／ `laravel.log` は Nov 18 01:45（3333 行）のまま＝反映のあとのエラー 0 件（読み取りの前も後も）／ `bootstrap/cache` は 12/2 09:24 に作り直し（`config.php`・`routes-v7.php` 600、名簿 2 つ 700）・`routes-v7.php` は反映の前と同じ 709,483 バイト ／ 本番の PHP 8.3 で Laravel 12.73.0 が起動し、`EsmtpTransport`・routing の新しいトレイト・`Request`・`EmailValidator` が読め、`a@example.com` は正しい形と判定される |
+| 6 本番のテストメール（利用者の指示「テストメールを送って」） | `ops:mail-test`（宛先は省略＝`BACKUP_NOTIFY_TO`） | 2026-12-02 10:02 に送信待ちへ入れた（今の設定: 送信待ち = database／送信方式 = smtp〈587・STARTTLS〉／差出人 = kessai@mitsuwat.co.jp・終了コード 0・宛先 1 件）→ 次の定期実行で新しいメールの部品が送り、**利用者がテストメールの届いたことを確かめた** ＝ STARTTLS の扱いが厳しくなった版でも本番のメールは送れる |
 
-⚠ ログインした画面での確認と、本番でのメールの送信（`ops:mail-test`）はしていない。メールは夜間バックアップの失敗の知らせ・パスワード再発行・決裁の通知を送るときに、新しい部品で送られる。パスワード再発行・決裁の通知のメールが 3 回試しても送れなかったときは、決裁の管理者のホームと管理の画面に黄色の帯が出る（決裁を使い始める前でも、パスワード再発行のメールで出る。@docs/運用_バックアップとメール.md の 4）。確かめるなら `ops:mail-test`（同じ文書の 3 の 1）。
+⚠ ログインした画面での確認はしていない。
 
 ⚠ rsync は vendor に `--delete` を付けないので、上げた部品で消えたファイルがあれば本番の vendor に残る（読み込みの表に載らないので読まれない。前回と同じ）。
 
@@ -8316,7 +8317,7 @@ lint（INVALID 0）と、ログイン済みの実 Chrome での目視まで確�
 
 **契約の編集で分譲地を選び直して戻しても今の区画を選べるようにする（2026-12-01・Bug #153 の範囲外）は 2026-12-01 に本番反映済み**（上の節。`13.x` = `dab0843d`〈反映のときは push していない〉・本番の 2 本が手元と md5 で一致・本番のビュー 330 本の lint〈INVALID 0〉・`laravel.log` は Nov 18 01:45 のまま。区画を取り直す API が今の契約を受け、編集画面がその番号を渡す。分譲地を替えて元に戻すと成約の今の区画が選択肢から消えていた件。全件 5937 本・変異 7 通り・実ブラウザで確認。DB 変更・新しいクラスなし＝本番反映は `./deploy.sh` だけ）。
 
-**既存の部品の既知の弱点を直す 3 回目（2026-12-02）は 2026-12-02 に本番反映済み**（上の節。`composer audit` の 5 件〈symfony/mailer・routing・http-kernel の 3 部品〉を、今の大きな版の中の更新で 0 件にした。当たる可能性が高いのは mailer の STARTTLS の 2 件〈本番のメールは SMTP 587 の STARTTLS〉。依存を含めて 7 部品が上がり、変わったのは `composer.lock` だけ。新旧の部品で作った `route:cache` は、ランダムに付く名前を伏せると同じ。全件 5937 本・ビュー 329 本の lint〈INVALID 0〉。`13.x` = `b632920d`〈反映のときは push していない〉・main repo で `composer install --no-dev` のあと `./deploy.sh`。本番の `installed.json`・`composer.lock` などが手元と md5 で一致・本番のビュー 330 本の lint〈INVALID 0〉・本番の PHP で新しい部品が読めた・`laravel.log` は Nov 18 01:45 のまま）。
+**既存の部品の既知の弱点を直す 3 回目（2026-12-02）は 2026-12-02 に本番反映済み**（上の節。`composer audit` の 5 件〈symfony/mailer・routing・http-kernel の 3 部品〉を、今の大きな版の中の更新で 0 件にした。当たる可能性が高いのは mailer の STARTTLS の 2 件〈本番のメールは SMTP 587 の STARTTLS〉。依存を含めて 7 部品が上がり、変わったのは `composer.lock` だけ。新旧の部品で作った `route:cache` は、ランダムに付く名前を伏せると同じ。全件 5937 本・ビュー 329 本の lint〈INVALID 0〉。`13.x` = `b632920d`〈反映のときは push していない〉・main repo で `composer install --no-dev` のあと `./deploy.sh`。本番の `installed.json`・`composer.lock` などが手元と md5 で一致・本番のビュー 330 本の lint〈INVALID 0〉・本番の PHP で新しい部品が読めた・`laravel.log` は Nov 18 01:45 のまま・本番のテストメール〈`ops:mail-test`〉が届いた）。
 
 その他の新規要件は別途追記する。
 
