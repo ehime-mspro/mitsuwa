@@ -337,6 +337,26 @@ class ContractProjectLotTest extends RealEstateScreenTestCase
         $this->assertSame('on_sale', $this->lots[3]->fresh()->status->value);
     }
 
+    /**
+     * 分譲地の番号が読めないときに区画の分譲地を見ないのは、読めない番号を integer の規則が必ず断るから。
+     * 「+N」は integer の規則が通すので、ここで読めないとほかの分譲地の区画がすり抜ける（読み方を integer の規則とそろえる守り）
+     */
+    public function test_a_plus_signed_project_id_with_a_lot_of_another_project_is_refused(): void
+    {
+        $foreign = $this->anotherProjectLot();
+        $before = ReContract::count();
+        $url = route('realestate.contracts.create');
+        $form = $this->subdivisionForm($this->htmlOf($url), $this->lots[3]);
+        $form = $this->fill($form, ['buyer_id' => (string) $this->buyer('佐藤', '花子')->id, 'contract_date' => '2026-10-01',
+            'project_id' => '+' . $this->project->id, 'lot_id' => (string) $foreign->id]);
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, self::LOT_OF_ANOTHER_PROJECT);
+        $this->assertSame($before, ReContract::count(), '「+N」の分譲地でほかの分譲地の区画の契約が保存された');
+        $this->assertSame('on_sale', $foreign->fresh()->status->value);
+    }
+
     // ============================================================
     // 編集画面で分譲地を選び直して戻しても、今の区画を選べる（Bug #153 の範囲外）
     // ============================================================
