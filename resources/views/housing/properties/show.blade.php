@@ -336,7 +336,9 @@
 {{-- スクリプトは @section 内にインラインで置く（@push('scripts') へは移していない）。
      ⚠ 2026-07-26 に layouts/app.blade.php へ @stack('scripts') を追加したので push も使えるが、
        インラインで正常動作しているため移行していない（Bug #28）
-     アップロードが 419・401・403 で断られたときの文は、ほかの画面と同じ部品 _ajax_save_failure が作る（2026-12-02） --}}
+     アップロード・削除が 419・401・403 で断られたときの文は、ほかの画面と同じ部品 _ajax_save_failure が作る（2026-12-02）。
+     ほかの失敗は番号つきの文・削除の 404 は「見つかりませんでした」・通信の失敗は確かめる案内（2026-12-03・Bug #157。
+     注文住宅の詳細も同じ決まり。英語のサーバーの文〈No query results … / Server Error〉は出さない） --}}
 @include('_partials._ajax_save_failure')
 <script>
 function housingFileManager() {
@@ -398,19 +400,17 @@ function housingFileManager() {
                 var shared = ajaxSaveFailureMessage(result.status, result.data, 'アップロードできませんでした。', null);
                 if (shared !== null) {
                     self.uploadMessage = shared;
-                } else if (result.status === 422 && result.data && result.data.errors) {
-                    var keys = Object.keys(result.data.errors);
-                    self.uploadMessage = keys.length > 0
-                        ? result.data.errors[keys[0]][0]
-                        : (result.data.message || 'バリデーションエラー');
-                } else if (result.data && result.data.message) {
-                    self.uploadMessage = 'アップロード失敗: ' + result.data.message;
+                } else if (result.status === 422 && result.data && result.data.errors && Object.keys(result.data.errors).length > 0) {
+                    // 入力エラーは最初の文を 1 つだけ（message は「… (and 1 more error)」と英語が混じる）
+                    self.uploadMessage = result.data.errors[Object.keys(result.data.errors)[0]][0];
                 } else {
-                    self.uploadMessage = 'アップロード失敗（HTTP ' + result.status + '）';
+                    // 404（開いたあとで物件が消えた）・500・本文が HTML など。サーバーの英語の文は出さない
+                    self.uploadMessage = 'アップロードに失敗しました（' + result.status + '）';
                 }
             })
-            .catch(function(err) {
-                self.uploadMessage = '通信エラー: ' + (err && err.message ? err.message : '不明');
+            .catch(function() {
+                // サーバーに届いた可能性があるので「アップロードされていません」とは言わない
+                self.uploadMessage = '通信エラーが発生しました。画面を開き直して、アップロードされたか確かめてください。';
                 self.uploadSuccess = false;
             });
 
@@ -430,16 +430,12 @@ function housingFileManager() {
             })
             .then(function(res) {
                 if (!res.ok) {
-                    return res.json().then(function(err) {
-                        var msg = err.message || 'エラーが発生しました。';
-                        if (err.errors) {
-                            var details = Object.values(err.errors).flat().join('\n');
-                            msg = msg + '\n' + details;
-                        }
-                        alert(msg);
-                        return null;
-                    }).catch(function() {
-                        alert('サーバーエラーが発生しました（' + res.status + '）');
+                    // 本文が JSON でない（HTML の 419・500 など）ときは本文なしで文を作る
+                    return res.json().catch(function() { return null; }).then(function(body) {
+                        var shared = ajaxSaveFailureMessage(res.status, body, '削除できませんでした。', null);
+                        alert(shared !== null ? shared
+                            : res.status === 404 ? 'このファイルは見つかりませんでした（ほかの画面で削除された可能性があります）。画面を開き直してください。'
+                            : '削除に失敗しました（' + res.status + '）');
                         return null;
                     });
                 }
@@ -454,7 +450,8 @@ function housingFileManager() {
                 }
             })
             .catch(function() {
-                self.uploadMessage = '削除に失敗しました。';
+                // サーバーに届いて消えた可能性があるので「削除されていません」とは言わない
+                self.uploadMessage = '通信エラーが発生しました。画面を開き直して、削除されたか確かめてください。';
                 self.uploadSuccess = false;
             });
         }

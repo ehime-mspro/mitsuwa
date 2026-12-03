@@ -310,7 +310,8 @@ class PropertyScreensTest extends HousingScreenTestCase
 
     /**
      * 画面を開いたまま時間がたったか、ほかの画面でログアウトしたあとにアップロードすると、ほかの画面と同じサーバーの文だけを出す
-     * （Bug #137。直す前は独自の文「セッションが切れました。ページを再読込してください。」）。本文が JSON でない 419 は番号つきの今の文
+     * （Bug #137。直す前は独自の文「セッションが切れました。ページを再読込してください。」）。本文が JSON でない 419 は番号つきの文
+     * （2026-12-03 に「アップロード失敗（HTTP N）」から「アップロードに失敗しました（N）」へ。Bug #157）
      */
     public function test_a_file_upload_after_the_session_expired_says_the_shared_message(): void
     {
@@ -322,7 +323,7 @@ class PropertyScreensTest extends HousingScreenTestCase
         $response = $this->sendCaptured($this->withExpiredToken($request))->assertStatus(419);
 
         $this->assertSame([self::EXPIRED_JSON_MESSAGE, false, 0], $this->uploadAnswered($html, $this->asFetchResponse($response)));
-        $this->assertSame(['アップロード失敗（HTTP 419）', false, 0], $this->uploadAnswered($html, $this->htmlResponse(419)), '本文が HTML の 419');
+        $this->assertSame(['アップロードに失敗しました（419）', false, 0], $this->uploadAnswered($html, $this->htmlResponse(419)), '本文が HTML の 419');
         $this->assertSame(0, HsPropertyFile::count());
     }
 

@@ -339,7 +339,11 @@
     </div>
 {{-- スクリプトは @section 内にインラインで置く（@push('scripts') へは移していない）。
      ⚠ 2026-07-26 に layouts/app.blade.php へ @stack('scripts') を追加したので push も使えるが、
-       インラインで正常動作しているため移行していない（Bug #28） --}}
+       インラインで正常動作しているため移行していない（Bug #28）
+     アップロード・削除が断られたときの文は建売の詳細と同じ決まり（2026-12-03・Bug #157）: 419・401・403 は部品
+     _ajax_save_failure・ほかは番号つきの文・削除の 404 は「見つかりませんでした」・通信の失敗は確かめる案内。
+     英語のサーバーの文〈No query results … / Server Error〉は出さない。アップロードの失敗は alert でなく文の欄に出す --}}
+@include('_partials._ajax_save_failure')
 <script>
 function customOrderFileManager() {
     return {
@@ -369,44 +373,48 @@ function customOrderFileManager() {
             self.uploadMessage = 'アップロード中...';
             self.uploadSuccess = true;
 
+            var token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
             fetch('{{ route("housing.custom-orders.files.store", $customOrder) }}', {
                 method: 'POST',
                 headers: {
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                    'Accept': 'application/json'
+                    'X-CSRF-TOKEN': token,
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
                 },
                 body: formData
             })
             .then(function(res) {
-                if (!res.ok) {
-                    return res.json().then(function(err) {
-                        var msg = err.message || 'エラーが発生しました。';
-                        if (err.errors) {
-                            var details = Object.values(err.errors).flat().join('\n');
-                            msg = msg + '\n' + details;
-                        }
-                        alert(msg);
-                        return null;
-                    }).catch(function() {
-                        alert('サーバーエラーが発生しました（' + res.status + '）');
-                        return null;
-                    });
-                }
-                return res.json();
+                return res.text().then(function(text) {
+                    try {
+                        return { status: res.status, ok: res.ok, data: JSON.parse(text) };
+                    } catch (e) {
+                        return { status: res.status, ok: res.ok, data: null, raw: text };
+                    }
+                });
             })
-            .then(function(data) {
-                if (!data) return;
-                if (data.success) {
-                    self.files[category].push(data.file);
+            .then(function(result) {
+                if (result.ok && result.data && result.data.success) {
+                    self.files[category].push(result.data.file);
                     self.uploadMessage = 'アップロードしました。';
                     self.uploadSuccess = true;
+                    return;
+                }
+                self.uploadSuccess = false;
+                var shared = ajaxSaveFailureMessage(result.status, result.data, 'アップロードできませんでした。', null);
+                if (shared !== null) {
+                    self.uploadMessage = shared;
+                } else if (result.status === 422 && result.data && result.data.errors && Object.keys(result.data.errors).length > 0) {
+                    // 入力エラーは最初の文を 1 つだけ（message は「… (and 1 more error)」と英語が混じる）
+                    self.uploadMessage = result.data.errors[Object.keys(result.data.errors)[0]][0];
                 } else {
-                    self.uploadMessage = 'アップロードに失敗しました。';
-                    self.uploadSuccess = false;
+                    // 404（開いたあとで案件が消えた）・500・本文が HTML など。サーバーの英語の文は出さない
+                    self.uploadMessage = 'アップロードに失敗しました（' + result.status + '）';
                 }
             })
             .catch(function() {
-                self.uploadMessage = 'アップロードに失敗しました。';
+                // サーバーに届いた可能性があるので「アップロードされていません」とは言わない
+                self.uploadMessage = '通信エラーが発生しました。画面を開き直して、アップロードされたか確かめてください。';
                 self.uploadSuccess = false;
             });
 
@@ -426,16 +434,12 @@ function customOrderFileManager() {
             })
             .then(function(res) {
                 if (!res.ok) {
-                    return res.json().then(function(err) {
-                        var msg = err.message || 'エラーが発生しました。';
-                        if (err.errors) {
-                            var details = Object.values(err.errors).flat().join('\n');
-                            msg = msg + '\n' + details;
-                        }
-                        alert(msg);
-                        return null;
-                    }).catch(function() {
-                        alert('サーバーエラーが発生しました（' + res.status + '）');
+                    // 本文が JSON でない（HTML の 419・500 など）ときは本文なしで文を作る
+                    return res.json().catch(function() { return null; }).then(function(body) {
+                        var shared = ajaxSaveFailureMessage(res.status, body, '削除できませんでした。', null);
+                        alert(shared !== null ? shared
+                            : res.status === 404 ? 'このファイルは見つかりませんでした（ほかの画面で削除された可能性があります）。画面を開き直してください。'
+                            : '削除に失敗しました（' + res.status + '）');
                         return null;
                     });
                 }
@@ -450,7 +454,8 @@ function customOrderFileManager() {
                 }
             })
             .catch(function() {
-                self.uploadMessage = '削除に失敗しました。';
+                // サーバーに届いて消えた可能性があるので「削除されていません」とは言わない
+                self.uploadMessage = '通信エラーが発生しました。画面を開き直して、削除されたか確かめてください。';
                 self.uploadSuccess = false;
             });
         }
