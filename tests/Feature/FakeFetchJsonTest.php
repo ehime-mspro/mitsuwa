@@ -97,4 +97,23 @@ class FakeFetchJsonTest extends TestCase
         parse_str((string) $request['body'], $fields);
         $this->assertSame(['file' => '図面.pdf', 'category' => 'other'], $fields);
     }
+
+    // ============================================================
+    // 通信の失敗（2026-12-03。住宅事業の詳細のファイルのアップロード・削除は、fetch が失敗したときの文を出す）
+    // ============================================================
+
+    /**
+     * networkFailure() を渡すと、偽の fetch はブラウザと同じく TypeError で失敗する（応答は来ない＝ .then に入らない）。
+     * 要求は記録する（ブラウザも送ろうとはしている）
+     */
+    public function test_a_network_failure_makes_fetch_reject_with_a_type_error(): void
+    {
+        $part = '({ out: null, run: function () { var self = this; fetch("/probe", { method: "POST" })'
+            . '.then(function (r) { self.out = ["resolved", r.status]; }, function (e) { self.out = ["rejected", e && e.name, e && e.message]; }); } })';
+
+        $run = $this->driveAlpine('', null, $part, 'data.run();', [$this->networkFailure()], true, ['out']);
+
+        $this->assertSame(['rejected', 'TypeError', 'Failed to fetch'], $run['evaluated'][0]);
+        $this->assertSame(['POST', '/probe'], [$run['requests'][0]['method'], $run['requests'][0]['url']]);
+    }
 }

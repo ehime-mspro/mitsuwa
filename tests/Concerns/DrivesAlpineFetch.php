@@ -46,7 +46,7 @@ trait DrivesAlpineFetch
      * $factory でコンポーネントを作って $steps を走らせる。
      *
      * @param  string  $steps  `data`（コンポーネント）を操る JS。例 `data.startAdd(); data.newName = '新店'; data.submitAdd();`
-     * @param  array<int, array{status: int, body: mixed}|array{network_error: true}>  $responses  fetch / XMLHttpRequest に順に返す応答（通信の失敗は networkFailure()。XMLHttpRequest だけ）。足りなければ要求は保留のまま。
+     * @param  array<int, array{status: int, body: mixed}|array{network_error: true}>  $responses  fetch / XMLHttpRequest に順に返す応答（通信の失敗は networkFailure()）。足りなければ要求は保留のまま。
      *                                                                                    body が文字なら本文の生の文字（fetch の json() は JSON として読み、読めなければ失敗＝ htmlResponse()。
      *                                                                                    XMLHttpRequest の responseText はその文字）。文字でなければ読んだあとの値（asFetchResponse()）
      * @param  array<int, string>  $evaluate  $steps のあとに JS の状態で評価する式（結果は `evaluated` に同じ順で入る）
@@ -443,7 +443,8 @@ trait DrivesAlpineFetch
 
     /**
      * driveAlpine() の $responses の 1 件: 通信そのものが失敗した（接続が切れた など）。偽の XMLHttpRequest は status 0・
-     * 本文なしで `onerror` を呼ぶ（無ければ何もしない。`onload` は呼ばない）。⚠ XMLHttpRequest だけ（fetch には渡さない）
+     * 本文なしで `onerror` を呼ぶ（無ければ何もしない。`onload` は呼ばない）。偽の fetch はブラウザと同じく
+     * `TypeError('Failed to fetch')` で失敗する（2026-12-03 に足した。応答は来ないので .then には入らない）
      */
     protected function networkFailure(): array
     {
@@ -678,6 +679,10 @@ trait DrivesAlpineFetch
                 const response = input.responses[next++];
                 if (!response) {
                     return new Promise(function () {});
+                }
+                // 通信そのものの失敗（networkFailure()）: ブラウザと同じく応答を返さず TypeError で失敗する（要求は記録する）
+                if (response.network_error) {
+                    return Promise.reject(new TypeError('Failed to fetch'));
                 }
                 return Promise.resolve({
                     ok: response.status >= 200 && response.status < 300,
