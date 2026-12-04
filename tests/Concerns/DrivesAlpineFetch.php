@@ -15,7 +15,7 @@ use Illuminate\Testing\TestResponse;
  *   （driveAlpine() の $responses）。要求ごとに 2 回動かす: 1 回目で要求を取り出し、2 回目で応答を渡す。
  *
  * 偽物にしているもの: document.querySelector（`meta[name="csrf-token"]` だけ。描いた画面の値を `content` と
- * getAttribute で返し、画面に無ければ null）・document.querySelectorAll（空）・confirm（$confirm を返し、文言を記録）・
+ * getAttribute で返し、画面に無ければ null。$steps から `__setCsrfToken(鍵)` で差し替えられる＝ renewCsrfTokenStep()）・document.querySelectorAll（空）・confirm（$confirm を返し、文言を記録）・
  * alert（文言を記録）・setTimeout / clearTimeout（何もしない。5 秒後にメッセージを消すタイマーで node が止まらないように）・
  * XMLHttpRequest（fetch と同じく要求を記録し、$responses を onload で返す。networkFailure() は onerror）・window.location（href への代入と reload() を記録）・
  * window.addEventListener（種類ごとに関数を記録するだけ。$steps・$evaluate から `__fireWindowEvent(type)` で呼ぶと、
@@ -73,6 +73,44 @@ trait DrivesAlpineFetch
             'evaluate'  => $evaluate,
             'elements'  => (object) $elements,
         ], self::ALPINE_HARNESS);
+    }
+
+    /**
+     * $steps に足す JS: メタの鍵（`<meta name="csrf-token">`）を $token に差し替える。「戻る」で出した画面で、
+     * 部品 _partials/_fresh_csrf_token が新しい鍵に差し替えたあとの状態（Bug #137 の追記）。
+     * コンポーネントを作ったあと・送る操作の前に置く。鍵を Blade で直に書く画面や、画面を開いた時に覚えた鍵を
+     * 送る画面は、差し替えたあとも古い鍵（描いたときの鍵）を送る。
+     */
+    protected function renewCsrfTokenStep(string $token): string
+    {
+        return '__setCsrfToken(' . json_encode($token) . ');';
+    }
+
+    /**
+     * driveAlpine() が取り出した要求が $token を運ぶこと。Laravel の VerifyCsrfToken と同じく、本文の `_token` を先に、
+     * 無ければ X-CSRF-TOKEN の見出しを見る。
+     *
+     * @param  array{url: string, method: string, headers: array<string, string>, body: ?string}  $request
+     */
+    protected function assertSentCsrfToken(string $token, array $request, string $label = ''): void
+    {
+        $sent = null;
+        $body = (string) $request['body'];
+        $fields = json_decode($body, true);
+        if (! is_array($fields)) {
+            parse_str($body, $fields);
+        }
+        if (isset($fields['_token']) && is_string($fields['_token']) && $fields['_token'] !== '') {
+            $sent = $fields['_token'];
+        } else {
+            foreach ($request['headers'] as $name => $value) {
+                if (strtolower($name) === 'x-csrf-token') {
+                    $sent = $value;
+                }
+            }
+        }
+        $this->assertSame($token, $sent, trim($label . ' ' . $request['method'] . ' ' . $request['url'])
+            . ' が送るときのメタの鍵を運んでいない（描いたときの鍵か、画面を開いた時に覚えた鍵を送っている）');
     }
 
     /**
@@ -635,6 +673,9 @@ trait DrivesAlpineFetch
                 (windowListeners[type] || []).forEach(function (fn) { fn(event); });
                 return { prevented: event.defaultPrevented, returnValue: event.returnValue === undefined ? null : event.returnValue };
             },
+            // 部品（_partials/_fresh_csrf_token）が「戻る」で出した画面のメタの鍵を新しい鍵に差し替えたあとの状態にする
+            // （$steps の中で、コンポーネントを作ったあと・送る前に呼ぶ。renewCsrfTokenStep()）。送るときにメタを読む画面だけが新しい鍵を送る
+            __setCsrfToken(token) { input.csrf = String(token); },
             setTimeout() { return 0; },
             clearTimeout() {},
             // $steps の中で「fetch の応答が届いたあと」の操作を書くため（届いた区画から選ぶ など）

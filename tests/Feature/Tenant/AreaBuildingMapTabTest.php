@@ -1874,6 +1874,8 @@ const vm = require('vm');
 
 const code = fs.readFileSync(process.argv[2], 'utf8');
 const plan = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+// メタの鍵（描いたときは test-token。手順 renewToken で差し替える）
+let csrfToken = 'test-token';
 
 const elements = {};
 const fetches  = [];
@@ -2032,7 +2034,9 @@ const sandbox = {
         //    ズラす変異（id / 属性名の改名）が全部素通りする
         querySelector: function (selector) {
             if (selector === 'meta[name="csrf-token"]') {
-                return { getAttribute: function () { return 'test-token'; }, content: 'test-token' };
+                // 手順 renewToken で差し替えられる（「戻る」で出した画面で部品が新しい鍵に差し替えたあとの状態）
+                const token = csrfToken;
+                return { getAttribute: function () { return token; }, content: token };
             }
             return null;
         },
@@ -2156,6 +2160,11 @@ async function settle() {
             if (!hit) { throw new Error('吹き出しに「' + step.label + '」のボタンが無い'); }
 
             vm.runInContext(hit[1], context, { filename: 'infowindow-onclick.js' });
+        }
+        else if (step.action === 'renewToken') {
+            // メタの鍵を差し替える（部品 _partials/_fresh_csrf_token が「戻る」で出した画面で行うのと同じ）。
+            // 画面を開いた時に覚えた鍵を送る形だと、このあとの保存・消去は古い鍵を送る
+            csrfToken = String(step.token);
         }
         else if (step.action === 'mapclick') {
             // ⚠ saveCoordinate() を直接呼ばない。**画面と同じく地図の click を発火させる** ——
