@@ -123,7 +123,6 @@
             return {
                 rows: SCHEDULE_ROWS,
                 message: '',
-                token: document.querySelector('meta[name="csrf-token"]').content,
 
                 // 保存のたびにサーバでガントを描き直して差し替える。
                 // 位置の計算を JS 側に持たせないため（同じ計算の 2 実装は無音で漂流する）。
@@ -162,7 +161,8 @@
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json',
-                            'X-CSRF-TOKEN': this.token,
+                            // 鍵は送るときにメタから読む（「戻る」で出した画面は部品がメタを差し替える。Bug #137 の追記）
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                             'X-Requested-With': 'XMLHttpRequest'
                         },
                         body: body ? JSON.stringify(body) : null
