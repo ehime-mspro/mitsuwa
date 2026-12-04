@@ -307,12 +307,12 @@ class ExpiredSessionResponseTest extends TestCase
             'mime_type'       => 'application/pdf',
             'uploaded_by'     => $staff->id,
         ]);
-        $html = view('components.attachment-section', [
+        $html = $this->withLayoutMeta(view('components.attachment-section', [
             'attachableType'     => 'contracts',
             'attachableId'       => 1,
             'attachments'        => collect([$attachment->fresh()]),
             'deletedAttachments' => collect(),
-        ])->render();
+        ])->render());
         $steps = 'data.deleteFile(0);';
 
         $sent = $this->driveAlpine($html, 'attachmentSection', 'attachmentSection()', $steps);
@@ -378,14 +378,23 @@ class ExpiredSessionResponseTest extends TestCase
             'mime_type'       => 'application/pdf',
             'uploaded_by'     => $staff->id,
         ]);
-        $html = view('components.attachment-section', [
+        $html = $this->withLayoutMeta(view('components.attachment-section', [
             'attachableType'     => 'contracts',
             'attachableId'       => 1,
             'attachments'        => collect([$attachment->fresh()]),
             'deletedAttachments' => collect(),
-        ])->render();
+        ])->render());
 
         return [$html, $attachment];
+    }
+
+    /**
+     * 部品だけを描いた HTML の前に、レイアウト（layouts/app）と同じ鍵のメタを置く。部品は送るときにレイアウトのメタから鍵を読むので、
+     * 部品だけでは鍵が無い（画面では必ずレイアウトの中に描かれる）。
+     */
+    private function withLayoutMeta(string $html): string
+    {
+        return '<meta name="csrf-token" content="' . e(csrf_token()) . '">' . $html;
     }
 
     /** サーバーの鍵を新しくして（ほかの画面でログインし直した など）、その鍵を返す。描いた画面には古い鍵しか無いことも確かめる */

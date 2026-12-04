@@ -185,7 +185,6 @@
 function attachmentSection() {
     return {
         uploadUrl: '{{ url("/attachments/" . $attachableType . "/" . $attachableId) }}',
-        csrfToken: '{{ csrf_token() }}',
         attachments: @json($attachmentsData),
         deletedAttachments: @json($deletedData),
         uploading: false,
@@ -229,7 +228,7 @@ function attachmentSection() {
             fetch(self.uploadUrl, {
                 method: 'POST',
                 headers: {
-                    'X-CSRF-TOKEN': self.csrfToken,
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                     'Accept': 'application/json'
                 },
                 body: formData
@@ -280,7 +279,7 @@ function attachmentSection() {
             fetch('{{ url("/attachments") }}/' + file.id, {
                 method: 'DELETE',
                 headers: {
-                    'X-CSRF-TOKEN': self.csrfToken,
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                     'Accept': 'application/json'
                 }
             })
