@@ -1172,6 +1172,39 @@ JS);
     }
 
     /**
+     * 「戻る」で出した画面（Bug #137 の追記）: 部品がメタの鍵を新しい鍵に差し替えたあとの位置の保存・消去は、新しい鍵を送る。
+     * 直す前は画面を読み込んだ時にメタを読んで AREA_MAP_TOKEN に覚えていたので、ブラウザが画面をまるごと記憶から戻したとき
+     * （bfcache）に古い鍵を送り、もう一度 419 になった。
+     */
+    public function test_saving_and_clearing_after_the_meta_token_was_renewed_send_the_new_token(): void
+    {
+        [$located, $html] = $this->seedOneLocatedAndOnePending();
+
+        $saved = $this->runLocateScript($html, [
+            ['action' => 'toggle'],
+            ['action' => 'renewToken', 'token' => 'renewed-token'],
+            ['action' => 'mapclick', 'lat' => 33.81, 'lng' => 132.71],
+        ], [
+            ['ok' => true, 'body' => ['id' => $located->id + 1, 'latitude' => 33.81, 'longitude' => 132.71]],
+        ]);
+        $this->assertSame('POST', $saved['fetches'][0]['method'] ?? null, '位置の保存が送信されていない');
+        $this->assertSame('renewed-token', $saved['fetches'][0]['headers']['X-CSRF-TOKEN'] ?? null,
+            '位置の保存が送るときのメタの鍵を運んでいない（画面を読み込んだ時に覚えた鍵を送っている）');
+
+        $cleared = $this->runLocateScript($html, [
+            ['action' => 'toggle'],
+            ['action' => 'renewToken', 'token' => 'renewed-token'],
+            ['action' => 'markerclick', 'title' => '置いてある棟'],
+            ['action' => 'infoclick', 'label' => '位置を消す'],
+        ], [
+            ['ok' => true, 'body' => ['id' => $located->id]],
+        ]);
+        $this->assertSame('DELETE', $cleared['fetches'][0]['method'] ?? null, '位置の消去が送信されていない');
+        $this->assertSame('renewed-token', $cleared['fetches'][0]['headers']['X-CSRF-TOKEN'] ?? null,
+            '位置の消去が送るときのメタの鍵を運んでいない（画面を読み込んだ時に覚えた鍵を送っている）');
+    }
+
+    /**
      * 案 B「位置を消す」——確認 → DELETE → 地図から消えて作業リストへ戻る。
      *
      * ⚠ **消した棟に留まる**（次へ進めない）。消す理由の大半は「棟を間違えた」「うっかり置いた」で、

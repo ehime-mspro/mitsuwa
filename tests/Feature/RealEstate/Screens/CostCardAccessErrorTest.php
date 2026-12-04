@@ -136,6 +136,27 @@ class CostCardAccessErrorTest extends RealEstateScreenTestCase
         $this->assertShown($kind, $html, $op, $response, $expected);
     }
 
+    /**
+     * 「戻る」で出した画面（docs/RULES.md Bug #137 の追記）: 部品がメタの鍵を新しい鍵に差し替えたあとの表の保存・取込・削除は、
+     * 新しい鍵を運び、本物の鍵の確かめを通る。直す前は詳細画面のコンポーネント（と原価の部品へ渡す csrf）を作るときに
+     * メタを読んで覚えていたので、ブラウザが画面をまるごと記憶から戻したとき（bfcache）に古い鍵を送り、もう一度 419 になった。
+     */
+    #[DataProvider('unrelated')]
+    public function test_the_card_sends_the_renewed_meta_token(string $kind, string $op): void
+    {
+        [$owner, $html] = $this->openDetail($kind);
+        $this->app['session']->regenerateToken();
+        $fresh = $this->app['session']->token();
+        $this->assertStringNotContainsString($fresh, $html, '前提: 描いたときの鍵と新しい鍵が違う');
+
+        $run = $this->drive($kind, $html, $this->renewCsrfTokenStep($fresh) . $this->steps($op));
+        $this->assertCount(1, $run['requests'], '要求を送っていない');
+        $this->assertSentCsrfToken($fresh, $run['requests'][0], $kind . ' ' . $op);
+
+        $this->enforceCsrfToken();
+        $this->sendCaptured($run['requests'][0])->assertOk();
+    }
+
     // ============================================================
     // 助け
     // ============================================================

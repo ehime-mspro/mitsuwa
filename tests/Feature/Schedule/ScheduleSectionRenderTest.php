@@ -5,7 +5,10 @@ namespace Tests\Feature\Schedule;
 use App\Models\ScheduleStep;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesRealEstateSchema;
+use Tests\Concerns\DrivesAlpineFetch;
+use Tests\Concerns\EnforcesCsrfToken;
 
 /**
  * 詳細ページの工程表カード（設計書 §4.1）。
@@ -20,6 +23,8 @@ class ScheduleSectionRenderTest extends ScheduleTestCase
 {
     use RefreshDatabase;
     use CreatesRealEstateSchema;
+    use DrivesAlpineFetch;
+    use EnforcesCsrfToken;
 
     private const SECTION_PARTIAL = 'resources/views/_partials/_schedule_section.blade.php';
 
@@ -274,6 +279,42 @@ class ScheduleSectionRenderTest extends ScheduleTestCase
         $html = $this->actingAs($this->manager())->get($this->showUrl('procurement', $owner))->getContent();
 
         $this->assertStringContainsString('name="csrf-token"', $html, 'Ajax が使う CSRF トークンが無い');
+    }
+
+    /** @return array<string, array{0: string}> 工程表の部品が送る 4 つの送信（どれも send() を通る） */
+    public static function scheduleSends(): array
+    {
+        return [
+            '工程の追加'   => ['data.startAdd();'],
+            '工程の更新'   => ['data.save(data.rows[0]);'],
+            '工程の削除'   => ['data.remove(data.rows[0]);'],
+            '工程の並べ替え' => ['data.move(0, 1);'],
+        ];
+    }
+
+    /**
+     * 「戻る」で出した画面（docs/RULES.md Bug #137 の追記）: 部品がメタの鍵を新しい鍵に差し替えたあとの工程表の送信は、
+     * 新しい鍵を運び、本物の鍵の確かめを通る。直す前は scheduleSection() を作るときにメタを読んで token に覚えていたので、
+     * ブラウザが画面をまるごと記憶から戻したとき（bfcache）に古い鍵を送り、もう一度 419 になった。
+     */
+    #[DataProvider('scheduleSends')]
+    public function test_the_schedule_card_sends_the_renewed_meta_token(string $steps): void
+    {
+        $owner = $this->makeParent('procurement');
+        $owner->scheduleSteps()->create(['name' => '造成', 'category' => 'work', 'sort_order' => 1]);
+        $owner->scheduleSteps()->create(['name' => '販売', 'category' => 'sale', 'sort_order' => 2]);
+        $html = $this->actingAs($this->manager())->get($this->showUrl('procurement', $owner))->assertOk()->getContent();
+
+        $this->app['session']->regenerateToken();
+        $fresh = $this->app['session']->token();
+        $this->assertStringNotContainsString($fresh, $html, '前提: 描いたときの鍵と新しい鍵が違う');
+
+        $run = $this->driveAlpine($html, 'scheduleSection', 'scheduleSection()', $this->renewCsrfTokenStep($fresh) . $steps);
+        $this->assertCount(1, $run['requests'], '工程表の部品が要求を組んでいない');
+        $this->assertSentCsrfToken($fresh, $run['requests'][0]);
+
+        $this->enforceCsrfToken();
+        $this->sendCaptured($run['requests'][0])->assertOk();
     }
 
     /** Ajax の応答が、描き直したガントを返すこと（プラン 決定 A） */

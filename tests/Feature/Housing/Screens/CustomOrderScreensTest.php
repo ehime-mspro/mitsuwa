@@ -146,6 +146,29 @@ class CustomOrderScreensTest extends HousingScreenTestCase
     // ファイルの削除・権限の無い操作のボタン（H7）
     // ============================================================
 
+    /**
+     * 「戻る」で出した一覧（Bug #137 の追記）: 部品がメタの鍵を新しい鍵に差し替えたあとのステータスの小窓は、新しい鍵を送って通る。
+     * 直す前は鍵を Blade で直に書いた変数（読み込み時）を送っていたので、もう一度 419 になった。
+     */
+    public function test_the_status_popover_after_the_meta_token_was_renewed_sends_the_new_token(): void
+    {
+        $order = $this->customOrder(['status' => 'consultation']);
+        $html = $this->htmlOf(route('housing.custom-orders.index'));
+
+        $this->app['session']->regenerateToken();
+        $fresh = $this->app['session']->token();
+        $this->assertStringNotContainsString($fresh, $html, '前提: 描いたときの鍵と新しい鍵が違う');
+
+        $steps = $this->renewCsrfTokenStep($fresh) . 'changeStatus(' . $order->id . ', ' . json_encode($order->order_code) . ', "design", "設計");';
+        $request = $this->driveAlpine($html, 'changeStatus', '({})', $steps)['requests'][0];
+        $this->assertSame(['PATCH', route('housing.custom-orders.update-status', $order)], [$request['method'], $request['url']]);
+        $this->assertSentCsrfToken($fresh, $request);
+
+        $this->enforceCsrfToken();
+        $this->sendCaptured($request)->assertOk();
+        $this->assertSame('design', $order->fresh()->status->value);
+    }
+
     public function test_a_file_is_deleted_from_the_detail_screen(): void
     {
         Storage::fake('public');

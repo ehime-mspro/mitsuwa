@@ -114,6 +114,22 @@ class SimulationSyncActualsTest extends MemberScreenTestCase
             $after['state']['errorMsg']);
     }
 
+    /**
+     * 「戻る」で出した画面（Bug #137 の追記）: 実績の確認（GET）も、送るときのメタの鍵を運ぶ。
+     * GET は鍵を確かめないので実害は無いが、鍵を Blade で直に x-data の引数へ書く形は残さない（ほかの画面とそろえる）
+     */
+    public function test_the_preview_carries_the_renewed_meta_token(): void
+    {
+        $simulation = ZealSimulation::create(['fiscal_year' => 2025]);
+        $html = $this->showHtmlOf($simulation);
+        $this->app['session']->regenerateToken();
+        $fresh = $this->app['session']->token();
+        $this->assertStringNotContainsString($fresh, $html, '前提: 描いたときの鍵と新しい鍵が違う');
+
+        $sent = $this->driveAlpine($html, 'zealActualsSync', $this->xData($html, 'zealActualsSync'), $this->renewCsrfTokenStep($fresh) . 'data.openPreview();');
+        $this->assertSentCsrfToken($fresh, $sent['requests'][0], '実績の確認');
+    }
+
     public function test_the_preview_hands_the_monthly_actuals_to_the_screen(): void
     {
         $simulation = ZealSimulation::create(['fiscal_year' => 2025]);

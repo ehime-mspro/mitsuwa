@@ -307,6 +307,32 @@ class HousingFileFailureMessageTest extends HousingScreenTestCase
         $this->assertSame([['削除に失敗しました（500）'], '', 1], $this->deleteAnswered($kind, $html, $this->htmlResponse(500)), '本文が HTML の 500');
     }
 
+    /**
+     * 「戻る」で出した画面（Bug #137 の追記）: 部品がメタの鍵を新しい鍵に差し替えたあとの削除は、新しい鍵を送って通る。
+     * 直す前は鍵を Blade で直に書いていたので、描いたときの古い鍵を送り、もう一度 419 になった。
+     */
+    #[DataProvider('screens')]
+    public function test_a_delete_after_the_meta_token_was_renewed_sends_the_new_token(string $kind): void
+    {
+        Storage::fake('public');
+        $screen = $this->screen($kind);
+        $parent = $this->parent($kind);
+        $this->fileOf($kind, $parent);
+        $html = $this->htmlOf(route($screen['route'], $parent));
+
+        // 419 の応答を出した時点で、サーバーにはもう新しい鍵がある（ほかの画面でログインし直した など）
+        $this->app['session']->regenerateToken();
+        $fresh = $this->app['session']->token();
+        $this->assertStringNotContainsString($fresh, $html, '前提: 描いたときの鍵と新しい鍵が違う');
+
+        $request = $this->driveAlpine($html, $screen['manager'], $screen['manager'] . '()', $this->renewCsrfTokenStep($fresh) . $this->deleteSteps($kind))['requests'][0];
+        $this->assertSentCsrfToken($fresh, $request, $kind);
+
+        $this->enforceCsrfToken();
+        $this->sendCaptured($request)->assertOk();
+        $this->assertSame(0, $this->fileCount($kind));
+    }
+
     /** 通信そのものが失敗したら、文の欄に削除されたかを確かめる案内を出す */
     #[DataProvider('screens')]
     public function test_a_delete_that_failed_to_reach_the_server_says_to_check(string $kind): void

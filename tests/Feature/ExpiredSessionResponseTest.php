@@ -328,4 +328,73 @@ class ExpiredSessionResponseTest extends TestCase
         $this->assertSame(['plan.pdf'], array_column($after['state']['attachments'], 'file_name'), '画面の一覧から消えた');
         $this->assertNotSoftDeleted($attachment);
     }
+
+    /**
+     * 「戻る」で出した画面（Bug #137 の追記）: 部品がメタの鍵を新しい鍵に差し替えたあと、添付の部品の削除は新しい鍵を送って通る。
+     * 直す前は部品を作るときに Blade で直に書いた鍵（csrfToken）を送っていたので、もう一度 419 になった。
+     */
+    public function test_the_attachment_section_sends_the_renewed_meta_token_when_deleting(): void
+    {
+        [$html, $attachment] = $this->attachmentSectionWithOneFile();
+        $fresh = $this->renewedSessionToken($html);
+
+        $request = $this->driveAlpine($html, 'attachmentSection', 'attachmentSection()', $this->renewCsrfTokenStep($fresh) . 'data.deleteFile(0);')['requests'][0];
+        $this->assertSentCsrfToken($fresh, $request, '添付の削除');
+
+        $this->enforceCsrfToken();
+        $this->sendCaptured($request)->assertOk();
+        $this->assertSoftDeleted($attachment);
+    }
+
+    /** 同じく、添付の部品のアップロードも送るときのメタの鍵を送る */
+    public function test_the_attachment_section_sends_the_renewed_meta_token_when_uploading(): void
+    {
+        [$html] = $this->attachmentSectionWithOneFile();
+        $fresh = $this->renewedSessionToken($html);
+
+        $steps = $this->renewCsrfTokenStep($fresh) . 'data.uploadFiles([{ name: "memo.pdf", size: 100 }]);';
+        $request = $this->driveAlpine($html, 'attachmentSection', 'attachmentSection()', $steps)['requests'][0];
+        $this->assertSame('POST', $request['method']);
+        $this->assertSentCsrfToken($fresh, $request, '添付のアップロード');
+    }
+
+    /** @return array{0: string, 1: Attachment} 添付が 1 件ある部品を、テナントの一般担当で描いた HTML */
+    private function attachmentSectionWithOneFile(): array
+    {
+        Storage::fake('public');
+        $this->seed(DepartmentSeeder::class);
+        $staff = User::factory()->create(['role' => UserRole::Staff->value, 'must_change_password' => false]);
+        $staff->departments()->attach(Department::where('code', 'tenant')->value('id'));
+        $this->actingAs($staff);
+
+        $path = 'attachments/contracts/1/plan.pdf';
+        Storage::disk('public')->put($path, 'FAKEBYTES');
+        $attachment = Attachment::create([
+            'attachable_type' => Contract::class,
+            'attachable_id'   => 1,
+            'file_name'       => 'plan.pdf',
+            'file_path'       => $path,
+            'file_size'       => 9,
+            'mime_type'       => 'application/pdf',
+            'uploaded_by'     => $staff->id,
+        ]);
+        $html = view('components.attachment-section', [
+            'attachableType'     => 'contracts',
+            'attachableId'       => 1,
+            'attachments'        => collect([$attachment->fresh()]),
+            'deletedAttachments' => collect(),
+        ])->render();
+
+        return [$html, $attachment];
+    }
+
+    /** サーバーの鍵を新しくして（ほかの画面でログインし直した など）、その鍵を返す。描いた画面には古い鍵しか無いことも確かめる */
+    private function renewedSessionToken(string $html): string
+    {
+        $this->app['session']->regenerateToken();
+        $fresh = $this->app['session']->token();
+        $this->assertStringNotContainsString($fresh, $html, '前提: 描いたときの鍵と新しい鍵が違う');
+
+        return $fresh;
+    }
 }

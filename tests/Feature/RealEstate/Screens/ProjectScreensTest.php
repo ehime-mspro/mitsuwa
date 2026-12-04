@@ -8,6 +8,7 @@ use App\Models\ReProjectCost;
 use App\Models\ReProjectDrawing;
 use App\Models\ReProjectLot;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\ExpectsSaveFailure;
 use Tests\Concerns\FailsImportWrites;
 use Tests\Concerns\SignsOutElsewhere;
@@ -271,6 +272,46 @@ class ProjectScreensTest extends RealEstateScreenTestCase
         Storage::disk('public')->assertMissing('project-drawings/' . $project->id . '/a.pdf');
         $after = $this->driveAlpine($html, 'lotManager', 'lotManager()', $steps, [$this->asFetchResponse($response)], true, ['drawings.length', 'message']);
         $this->assertSame([0, '図面を削除しました。'], $after['evaluated']);
+    }
+
+    // ================================================================
+    // 「戻る」で出した画面の鍵（docs/RULES.md Bug #137 の追記）
+    // ================================================================
+
+    /** @return array<string, array{0: string}> 区画の画面が鍵を送る 5 つの送信 */
+    public static function lotScreenSends(): array
+    {
+        return [
+            '区画の追加' => ['data.showAddLot = true; data.addLot();'],
+            '区画の更新' => ['data.showOps = true; data.startEditLot(data.lots[0]); data.saveLot();'],
+            '区画の削除' => ['data.showOps = true; data.deleteLot(data.lots[0]);'],
+            '図面の追加' => ['data.uploadDrawing({ target: { files: [{ name: "b.pdf", size: 8 }], value: "" } });'],
+            '図面の削除' => ['data.showDrawingDel = true; data.deleteDrawing(data.drawings[0]);'],
+        ];
+    }
+
+    /**
+     * 部品がメタの鍵を新しい鍵に差し替えたあと（「戻る」で出した画面）の区画の画面の送信は、新しい鍵を運ぶ。
+     * 直す前は lotManager() を作るときにメタを読んで token に覚えていたので、ブラウザが画面をまるごと記憶から戻したとき
+     * （bfcache）に古い鍵を送り、もう一度 419 になった。
+     */
+    #[DataProvider('lotScreenSends')]
+    public function test_the_lot_screen_sends_the_renewed_meta_token(string $steps): void
+    {
+        $project = $this->project();
+        $this->lot($project, 1, 20000000, 'on_sale');
+        ReProjectDrawing::create([
+            'project_id' => $project->id, 'file_name' => '区画図.pdf', 'file_path' => 'project-drawings/' . $project->id . '/a.pdf',
+            'file_size' => 8, 'mime_type' => 'application/pdf', 'uploaded_by' => $this->user->id,
+        ]);
+        $html = $this->htmlOf(route('realestate.projects.lots', $project));
+        $this->assertStringNotContainsString('renewed-token', $html, '前提: 描いた画面に新しい鍵は無い');
+
+        $run = $this->driveAlpine($html, 'lotManager', 'lotManager()', $this->renewCsrfTokenStep('renewed-token') . $steps, [], true, [], [], [
+            '#add-lot-number' => '2', '#add-area-sqm' => '150.00', '#add-selling-price' => '20000000', '#add-status' => 'on_sale', '#add-notes' => '',
+        ]);
+        $this->assertCount(1, $run['requests'], '区画の画面の JS が要求を組んでいない（alert: ' . implode(' / ', $run['alerts']) . '）');
+        $this->assertSentCsrfToken('renewed-token', $run['requests'][0]);
     }
 
     // ================================================================
