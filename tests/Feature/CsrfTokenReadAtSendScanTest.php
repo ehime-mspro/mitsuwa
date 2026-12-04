@@ -29,7 +29,8 @@ use Tests\TestCase;
  *   - 工場の関数が読んだ値を `var data = { … }; return data;` の形で閉じ込める形（`return {` しか見ない）
  *   - `resources/js` の外部の JS・属性（`x-on:click="…"` など）の中の読み取り（属性の `csrf_token()` は 1 が落とす）
  *   - `session()->token()` など `csrf_token()` でない書き方
- *   - 正規表現リテラルは解釈しない（中に引用符や `//` があると写し方がずれる。そのときは波括弧が釣り合わず落ちる）
+ *   - 正規表現リテラルは解釈しない（中に引用符や `//` があると写し方がずれる。たいていは波括弧が釣り合わず
+ *     「解析できない」で落ちる。正規表現の引用符は `\x22` `\x27` で書く＝周辺ビル調査の地図・Bug #119 と同じ）
  */
 class CsrfTokenReadAtSendScanTest extends TestCase
 {
@@ -42,8 +43,8 @@ class CsrfTokenReadAtSendScanTest extends TestCase
     /** `csrf_token()` を書いてよい唯一の形 */
     private const META_TAG = '/<meta\s+name="csrf-token"\s+content="\{\{\s*csrf_token\(\)\s*\}\}"\s*\/?>/';
 
-    /** 空振りの下限（直したあとの実測より少し下。直す前の 2026-12-04 の実測: Blade 266 本・読み取りのある script 22 個・読み取り 30 か所） */
-    private const MIN = ['views' => 250, 'scripts' => 20, 'reads' => 28, 'metaTags' => 2];
+    /** 空振りの下限（2026-12-04 に直したあとの実測より少し下: Blade 266 本・読み取りのある script 27 個・読み取り 39 か所。直す前は 22 個・30 か所） */
+    private const MIN = ['views' => 250, 'scripts' => 25, 'reads' => 36, 'metaTags' => 2];
 
     public function test_every_csrf_token_read_happens_when_sending(): void
     {
