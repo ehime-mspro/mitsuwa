@@ -321,7 +321,6 @@ var STEP_VALUES = ['consultation','design','estimation','contracted','constructi
 var popover = document.getElementById('global-step-popover');
 var stepBar = document.getElementById('global-step-bar');
 var currentBadge = null;
-var csrfToken = '{{ csrf_token() }}';
 
 function openStepBar(badge) {
     var wasOpen = popover.style.display === 'block' && currentBadge === badge;
@@ -398,7 +397,7 @@ function changeStatus(orderId, code, statusValue, statusLabel) {
         method: 'PATCH',
         headers: {
             'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': csrfToken,
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
             'Accept': 'application/json'
         },
         body: JSON.stringify({ status: statusValue })

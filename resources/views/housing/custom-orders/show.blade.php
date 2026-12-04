@@ -428,7 +428,7 @@ function customOrderFileManager() {
             fetch('{{ url("/housing/custom-orders/" . $customOrder->id . "/documents") }}/' + fileId, {
                 method: 'DELETE',
                 headers: {
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                     'Accept': 'application/json'
                 }
             })
