@@ -155,8 +155,10 @@ function areaMapEscape(value) {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+        // 引用符は \x22 \x27 で書く（走査 LayoutMeasuringScriptTest・CsrfTokenReadAtSendScanTest は正規表現リテラルを
+        // 解釈せず、中の引用符を文字列の始まりと読む。docs/RULES.md Bug #119 と同じ書き方）
+        .replace(/\x22/g, '&quot;')
+        .replace(/\x27/g, '&#39;');
 }
 
 function areaMapLevelColor(level) {
@@ -358,13 +360,17 @@ var AREA_MAP_CLEAR_URL = '{{ route('tenant.area-buildings.coordinates.clear', ['
 var AREA_MAP_LOCATE_LABEL      = {{ \Illuminate\Support\Js::from($locateLabel) }};
 var AREA_MAP_LOCATE_STOP_LABEL = {{ \Illuminate\Support\Js::from($locateStopLabel) }};
 
-/* CSRF トークン。⚠ **要素が無い可能性を潰しておく。**
-   `document.querySelector(...).getAttribute(...)` と直に書くと、レイアウトから meta が
-   消えたときに TypeError で **このスクリプト全体が死ぬ** —— onAreaMapReady も定義されず、
-   地図が灰色の箱のまま無音で終わる（Bug #28 / #43 と同型で、HTML は妥当・テストも緑）。
-   取れなかった場合は保存が 419 で戻り、下の !res.ok がステータス行に理由を出す。 */
-var areaMapCsrfMeta = document.querySelector('meta[name="csrf-token"]');
-var AREA_MAP_TOKEN  = areaMapCsrfMeta ? areaMapCsrfMeta.getAttribute('content') : '';
+/* CSRF トークン。**送るときに呼ぶ**（読み込み時に覚えない）。419 の画面から「戻る」で出した画面は、
+   部品 _partials/_fresh_csrf_token がメタを新しい鍵に差し替える。覚えた鍵を送ると、もう一度 419 になる
+   （docs/RULES.md Bug #137 の追記）。
+   ⚠ **要素が無い可能性を潰しておく。** `document.querySelector(...).getAttribute(...)` と直に書くと、
+   レイアウトから meta が消えたときに TypeError で保存の処理が止まり、理由がどこにも出ない
+   （Bug #28 / #43 と同型で、HTML は妥当・テストも緑）。取れなかった場合は保存が 419 で戻り、
+   下の !res.ok がステータス行に理由を出す。 */
+function areaMapCsrfToken() {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? meta.getAttribute('content') : '';
+}
 
 var areaLocateMode  = false;
 var areaLocateIndex = 0;
@@ -497,7 +503,7 @@ function saveCoordinate(lat, lng) {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRF-TOKEN': AREA_MAP_TOKEN
+            'X-CSRF-TOKEN': areaMapCsrfToken()
         },
         body: JSON.stringify({ latitude: lat, longitude: lng })
     })
@@ -670,7 +676,7 @@ function clearCoordinate(id) {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRF-TOKEN': AREA_MAP_TOKEN
+            'X-CSRF-TOKEN': areaMapCsrfToken()
         }
     })
     .then(function (res) {
