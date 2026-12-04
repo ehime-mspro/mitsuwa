@@ -307,7 +307,6 @@ function lotManager() {
         editingLot: null,
         editLotData: {},
         newLot: { lot_number: '', area_sqm: '', selling_price: '', status: 'unsold', notes: '' },
-        token: document.querySelector('meta[name="csrf-token"]').content,
         lotBaseUrl: '{{ url("/realestate/projects/" . $project->id . "/lots") }}',
         drawingBaseUrl: '{{ url("/realestate/projects/" . $project->id . "/drawings") }}',
 
@@ -364,7 +363,7 @@ function lotManager() {
 
             fetch(self.lotBaseUrl, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': self.token, 'Accept': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'), 'Accept': 'application/json' },
                 body: JSON.stringify(body)
             })
             .then(function(r) {
@@ -424,7 +423,7 @@ function lotManager() {
 
             fetch(self.lotBaseUrl + '/' + self.editingLot, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': self.token, 'Accept': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'), 'Accept': 'application/json' },
                 body: JSON.stringify(body)
             })
             .then(function(r) {
@@ -461,7 +460,7 @@ function lotManager() {
 
             fetch(self.lotBaseUrl + '/' + lot.id, {
                 method: 'DELETE',
-                headers: { 'X-CSRF-TOKEN': self.token, 'Accept': 'application/json' }
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'), 'Accept': 'application/json' }
             })
             .then(function(r) {
                 if (!r.ok) {
@@ -498,7 +497,7 @@ function lotManager() {
 
             fetch(self.drawingBaseUrl, {
                 method: 'POST',
-                headers: { 'X-CSRF-TOKEN': self.token, 'Accept': 'application/json' },
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'), 'Accept': 'application/json' },
                 body: formData
             })
             .then(function(r) {
@@ -536,7 +535,7 @@ function lotManager() {
 
             fetch(self.drawingBaseUrl + '/' + drawing.id, {
                 method: 'DELETE',
-                headers: { 'X-CSRF-TOKEN': self.token, 'Accept': 'application/json' }
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'), 'Accept': 'application/json' }
             })
             .then(function(r) {
                 if (!r.ok) {
