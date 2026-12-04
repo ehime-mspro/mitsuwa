@@ -26,11 +26,18 @@ use Illuminate\Database\Eloquent\Model;
  * ⚠ 「持ち主」（$current・$except）は ReContract・HsProperty・HsCustomOrder。列名の違い
  *   （契約は procurement_id / procurement_lot_id、住宅事業は re_procurement_id / re_procurement_lot_id）はこのクラスの中で吸収する。
  * ⚠ 持ち主の「今」は保存済みの値（getRawOriginal()）で読む。fill() しただけの値で「変えていない」とみなさない。
+ *
+ * 区画の無い仕入れ案件（re_procurement_lots が 0 件）にも同じ決まりを入れる（takenProcurementIds()・procurementRefusal() など。
+ * 設計書 2026-12-04-landless-procurement-claims-design.md）。取るものの顔ぶれは区画と同じで、区画の代わりに仕入れ案件の紐付けで決める。
+ * 区画のある案件はこの判定の対象外（区画の判定に任せる）。
  */
 final class ProcurementLotClaims
 {
     /** 区画がほかに取られているときの断り（:taker は takerLabel() の形） */
     public const TAKEN = 'この区画（:number号地）は:takerに紐づいています。ほかの区画を選んでください。';
+
+    /** 区画の無い仕入れ案件がほかに取られているときの断り（:taker は takerLabel() の形） */
+    public const PROCUREMENT_TAKEN = 'この仕入れ案件は:takerに紐づいています。ほかの仕入れ案件を選んでください。';
 
     /**
      * 指定した仕入れ案件の区画のうち、取られている区画の id（昇順）。$except 自身は数えない。
@@ -81,6 +88,93 @@ final class ProcurementLotClaims
         }
 
         return $blockers[0]['label'] . '「' . $blockers[0]['items'][0]['name'] . '」';
+    }
+
+    /**
+     * 指定した仕入れ案件のうち、区画が 0 件で「取るもの」が付いている案件の id（昇順・重なりなし）。$except 自身は数えない。
+     * 区画のある案件は入らない。
+     *
+     * @param  array<int, mixed>  $procurementIds
+     * @return array<int, int>
+     */
+    public static function takenProcurementIds(array $procurementIds, ReContract|HsProperty|HsCustomOrder|null $except = null): array
+    {
+        $ids = array_values(array_filter(array_map(self::digits(...), $procurementIds), fn (?int $id) => $id !== null));
+        if ($ids === []) {
+            return [];
+        }
+
+        [$contracts, $properties, $orders] = self::procurementTakers($ids, $except);
+
+        return $contracts->pluck('procurement_id')
+            ->merge($properties->pluck('re_procurement_id'))
+            ->merge($orders->pluck('re_procurement_id'))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * 区画の無い仕入れ案件を取っているものの名前（takerLabel() と同じ形）。無ければ null。$except 自身は数えない。
+     */
+    public static function procurementTakerLabel(int $procurementId, ReContract|HsProperty|HsCustomOrder|null $except = null): ?string
+    {
+        [$contracts, $properties, $orders] = self::procurementTakers([$procurementId], $except);
+
+        $blockers = DeletionBlockers::assemble(
+            $contracts->with('buyer')->orderBy('id')->limit(1)->get(),
+            $properties->orderBy('id')->limit(1)->get(),
+            $orders->orderBy('id')->limit(1)->get(),
+        );
+
+        if ($blockers === []) {
+            return null;
+        }
+
+        return $blockers[0]['label'] . '「' . $blockers[0]['items'][0]['name'] . '」';
+    }
+
+    /**
+     * 区画の無い仕入れ案件を選んで保存するときの断り（PROCUREMENT_TAKEN の文）。断らなければ null。
+     * refusal() と同じ流れ: 新しく選んだ・変えた、か $selfTakes（見積りの注文住宅が「契約」へ進む など）のときだけ断る。
+     * 今の案件のままの保存は断らない（Bug #130）。読めない・無い・区画のある案件は断らない（区画の判定・入力チェックに任せる）。
+     * 番号は IntegerRuleId で読む（Bug #154）。
+     */
+    public static function procurementRefusal(mixed $procurementId, ReContract|HsProperty|HsCustomOrder|null $current, bool $selfTakes): ?string
+    {
+        $id = IntegerRuleId::read($procurementId);
+        if ($id === null
+            || ! ReProcurement::whereKey($id)->exists()
+            || ReProcurementLot::where('procurement_id', $id)->exists()) {
+            return null;
+        }
+
+        $changed = $current === null || ! $current->exists || self::savedProcurementId($current) !== $id;
+        if (! $changed && ! $selfTakes) {
+            return null;
+        }
+
+        $taker = self::procurementTakerLabel($id, $current);
+        if ($taker === null) {
+            return null;
+        }
+
+        return strtr(self::PROCUREMENT_TAKEN, [':taker' => $taker]);
+    }
+
+    /**
+     * 区画の無い仕入れ案件に「売れたことにするもの」（不動産の契約・契約のある建売・契約以降の注文住宅）があるか。
+     * 区画の有無は見ない（呼ぶ側が区画の無い案件でだけ使う）。$except 自身は数えない。
+     */
+    public static function hasSoldTaker(int $procurementId, ReContract|HsProperty|HsCustomOrder|null $except = null): bool
+    {
+        [$contracts, $properties, $orders] = self::procurementTakers([$procurementId], $except);
+
+        return $contracts->exists()
+            || $properties->whereHas('contract')->exists()
+            || $orders->exists();
     }
 
     /**
@@ -207,6 +301,38 @@ final class ProcurementLotClaims
         $properties = HsProperty::query()->whereIn('re_procurement_lot_id', $lotIds);
         $orders = HsCustomOrder::query()
             ->whereIn('re_procurement_lot_id', $lotIds)
+            ->whereIn('status', self::contractedOrderStatuses());
+
+        if ($except !== null && $except->exists) {
+            match (true) {
+                $except instanceof ReContract => $contracts->whereKeyNot($except->getKey()),
+                $except instanceof HsProperty => $properties->whereKeyNot($except->getKey()),
+                $except instanceof HsCustomOrder => $orders->whereKeyNot($except->getKey()),
+            };
+        }
+
+        return [$contracts, $properties, $orders];
+    }
+
+    /**
+     * 区画の無い仕入れ案件を取っているものを引く問い合わせ [契約, 建売, 契約以降の注文住宅]（$except 自身は除く）。
+     * 建売・注文住宅は土地元の種別が「仕入れ案件」のものだけ。区画が 1 件でもある案件は含めない。
+     *
+     * @param  array<int, int>  $procurementIds
+     * @return array{0: Builder, 1: Builder, 2: Builder}
+     */
+    private static function procurementTakers(array $procurementIds, ReContract|HsProperty|HsCustomOrder|null $except): array
+    {
+        $lotless = fn (string $column) => fn (Builder $query) => $query->whereIn($column, $procurementIds)
+            ->whereNotIn($column, ReProcurementLot::query()->select('procurement_id'));
+
+        $contracts = ReContract::query()->where($lotless('procurement_id'));
+        $properties = HsProperty::query()
+            ->where('land_source_type', HousingLandSourceType::Procurement->value)
+            ->where($lotless('re_procurement_id'));
+        $orders = HsCustomOrder::query()
+            ->where('land_source_type', HousingLandSourceType::Procurement->value)
+            ->where($lotless('re_procurement_id'))
             ->whereIn('status', self::contractedOrderStatuses());
 
         if ($except !== null && $except->exists) {
