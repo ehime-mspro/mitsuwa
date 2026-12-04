@@ -8376,7 +8376,50 @@ Bug #137 の範囲外に残した「仕入れ先の簡易登録・建売の詳�
 
 ⚠ ログインした画面での確認はしていない。アップロード・削除も本番では送っていない（動きはテスト・変異・使い捨ての環境の実ブラウザで確かめてある）。
 
-⚠ `origin/13.x` への push は反映のときはしていない。
+⚠ `origin/13.x` への push は反映のときはしていない。→ 2026-12-04 の時点で push 済み（origin/13.x = `8840cf56` に含まれる）。
+
+## 🚧 既存の部品の既知の弱点を直す 4 回目（今の大きな版の中で更新）— 本番未反映
+
+前回（2026-12-02・上の「既存の部品の既知の弱点を直す 3 回目」の節）のあと、`composer audit --locked` が **重い知らせを 1 件**出した（2026-12-03 公表）。
+利用者の指示（2026-12-04「5で進めてください」）で直した。作業場所 `.claude/worktrees/deps-audit-1204`・枝 `deps-audit-1204`（13.x = `8840cf56` から）。
+**`composer.json`・`app/`・`resources/`・`routes/`・DB の変更は無し**（変わったのは `composer.lock` だけ）。
+
+| 部品 | 前 | 後 | 知らせ |
+|---|---|---|---|
+| `laravel/framework` | v12.73.0 | **v12.75.0** | 重い 1 件（CVE-2026-142612・細工した JSON の本文で止められる〈DoS〉・12.74.0 で直った） |
+
+- 更新のコマンド（作業場所の cwd・**PHP 8.3 を名指し**）: `/opt/homebrew/opt/php@8.3/bin/php /opt/homebrew/bin/composer update laravel/framework --no-scripts`（`--with-dependencies` を付けない）
+- ⚠ **framework だけを上げた**（こちらの判断）。`--with-dependencies` を付けると 15 部品が動く（guzzle・carbon・`.env` を読む vlucas/phpdotenv・symfony の 5 部品 など）が、知らせが出ているのは framework だけで、framework だけで上げられることを空振り（`--dry-run`）で確かめた。新しく入る部品・消える部品は無い。`check-platform-reqs --lock --no-dev` は PHP 8.3 で通る
+
+### 中身の確かめ（main repo の古い vendor と並べて読んだ・20 ファイル・約 1,270 行）
+
+| 変わった所 | 中身 | このアプリへの影響 |
+|---|---|---|
+| `TransformsRequest`（`TrimStrings`・`ConvertEmptyStringsToNull` の土台） | 入力のキーの合計が 20MB を超えると `PostTooLargeException`（413）。値の変わらない配列を作り直さない | **今回の DoS の直し本体と見られる**。このアプリのフォームのキーは小さい（CSV 取込の `csv_data` は値で、キーではない）。`TrimStrings` は文字でない値を先に返すだけで、結果は同じ |
+| `e()`（Blade の `{{ }}` が全部通る） | `htmlspecialchars` の直書きから `EncodedHtmlString` 経由に | 既定の動きは同じ（`ENT_QUOTES \| ENT_SUBSTITUTE`・UTF-8・二重に逃がすか、の引数も同じ）。違うのは Markdown のメールが逃がし方を差し替えているあいだだけで、差し替えは `finally` で必ず戻る。このアプリは Markdown のメールも通知（`MailMessage`）も使っていない（`grep` で 0 件） |
+| 入力チェック（`ValidatesAttributes`・`Validator`） | 多くの規則が配列などの想定外の型で落ちずに false を返す・`distinct` を速くした（値をまとめて比べる）・`not_in` を 1 つずつ文字か数で比べる・数の比べで大きすぎる指数を断る | `not_in` は原価項目の名前（「物件購入費」）の 1 か所だけで、文字どうしの比べ方は前と同じ。`distinct` は DAD の人員配置の従業員と決裁の審査担当者の 2 か所で、どちらも数字の番号（同じ番号を同じとみなすのは前と同じ）。`ShapeCheckingValidator` は `passes()` を上書きしているが、形の合わない欄のときは型の規則だけを動かす（`distinct` を動かさない）ので、新しい `distinctValueGroups` を戻さなくても影響は無い |
+| `HasAttributes::asDecimal()` | 指数が 1000 を超える値を断る | 小数の列の欄はどれも上限（`max`）を持つので届かない。届いたとしても前から 500（DB が断る）で、悪くならない |
+| `SessionGuard::login()` | パスワードの無い利用者ならセッションのパスワードの控えを消す | このアプリの利用者には必ずパスワードがある |
+| `Scheduling\Event`・`Console\Kernel`・`CloudBootstrapper` | Laravel Cloud のときだけ、出力を Cloud のログへ送る | Cloud でないときの動きは前と同じ（`$process->run(fn () => true)`）＝夜間バックアップ・朝の催促・キュー処理は変わらない |
+| `RedirectResponse::enforceSameOrigin()`・`Support\Uri` | 制御文字・バックスラッシュを含む行き先を断る／ブラウザと同じに読む | アプリでも framework の中でも `enforceSameOrigin` を呼んでいない |
+| `Encrypter`・`DbCommand`・`MessageSelector`・`Markdown`・テストの道具 ほか | MAC の合った鍵だけで解く・`db` コマンドのパスワードを環境変数で渡す・複数形の条件の前後の空白を許す など | 鍵は 1 つ・`db` コマンドは使わない・複数形（`trans_choice`）は使わない |
+
+### 検証
+
+- `composer audit --locked`: **1 件 → 0 件**
+- 全件 **OK (5987 tests, 73807 assertions)**（PHP 8.3・`--display-phpunit-deprecations` で警告なし・5 分 47 秒・182.00 MB。上げる前と同じ本数）
+- コンパイル済みビュー **329 本 / INVALID 0**
+- ルートまわり（`Illuminate/Routing`）は差分に入っていないので、`route:cache` の比べはしていない。画面・アプリのコードは変えていないので、実ブラウザの確認はしていない
+
+### 本番反映の手順（前回と同じ）
+
+**DB 変更なし・新しいアプリのクラスなし・新しい部品なし**。どの段も利用者の一言の承認を取ってから。
+
+1. 反映の前に本番を読む: framework の版・`vendor/composer/installed.json` と `composer.lock` の md5 が手元の今の値（`3f56ed33…`・`fb3b7cd1…`）と一致・`laravel.log` が Nov 18 01:45（3333 行）のまま・`vendor/bin/phpunit` が無い
+2. main repo で `13.x` を早送り → `composer install --no-dev` → `composer dump-autoload --no-dev --optimize`（どちらも main repo の cwd・PHP 8.3 で。⚠ `vendor/bin/phpunit` が無いことを確かめる）
+3. `./deploy.sh`（vendor の部品が送られる）
+4. 反映の後に本番を読む: 部品の版・`installed.json`・`composer.lock` の md5・コンパイル済みビューの lint・`laravel.log`・ログイン画面
+- ⚠ 戻すときは、`8840cf56` で main repo の `composer install --no-dev` をし直して `./deploy.sh` する（表の変更が無いのでそのまま戻せる）
 
 ## バックログ完了状況
 
