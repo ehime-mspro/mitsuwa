@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Housing;
 
 use App\Enums\LotStatus;
+use App\Models\ReProcurement;
 use App\Models\ReProcurementLot;
 use App\Http\Controllers\Controller;
 use App\Models\Buyer;
@@ -247,5 +248,8 @@ class ContractController extends Controller
                 $lot->project?->syncStatusFromLots();
             }
         }
+
+        // 区画の無い仕入れ案件: 契約のある建売が付いたので販売済にする（設計書 2026-12-04-landless-procurement-claims §4）
+        ReProcurement::settleForHousing($property, false);
     }
 }

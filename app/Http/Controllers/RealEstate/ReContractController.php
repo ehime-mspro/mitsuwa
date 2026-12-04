@@ -395,10 +395,10 @@ class ReContractController extends Controller
                 }
                 if ($oldProcurementId !== $newProcurementId) {
                     if ($oldProcurementId !== null && $oldLotId === null) {
-                        $this->settleProcurement($oldProcurementId, false);
+                        ReProcurement::settleFromTakers($oldProcurementId);
                     }
                     if ($newProcurementId !== null && $newLotId === null) {
-                        $this->settleProcurement($newProcurementId, true);
+                        ReProcurement::settleFromTakers($newProcurementId);
                     }
                 }
             }
@@ -437,7 +437,7 @@ class ReContractController extends Controller
                 if ($lotId !== null) {
                     ReProcurementLot::markOnSale($lotId);
                 } else {
-                    $this->settleProcurement($procurementId, false);
+                    ReProcurement::settleFromTakers($procurementId);
                 }
             }
         });
@@ -790,26 +790,9 @@ class ReContractController extends Controller
             if ($contract->procurement_lot_id) {
                 ReProcurementLot::markSold((int) $contract->procurement_lot_id);
             } else {
-                $this->settleProcurement((int) $contract->procurement_id, true);
+                ReProcurement::settleFromTakers((int) $contract->procurement_id);
             }
         }
-    }
-
-    /**
-     * 区画を選んでいない契約の仕入れ案件のステータス（設計書 §5.4）。
-     * 区画の無い案件は今どおり販売済（$sold）／販売中にし、区画のある土地（#21 の形の区画の無い契約）は区画から集約するだけ。
-     * 区画の無い案件の更新はクエリビルダ（モデルを読まずに 1 発で更新する。モデルイベントを通らないので updated_by は据え置き）。
-     */
-    private function settleProcurement(int $procurementId, bool $sold): void
-    {
-        if (ReProcurementLot::where('procurement_id', $procurementId)->exists()) {
-            ReProcurement::find($procurementId)?->syncStatusFromLots();
-
-            return;
-        }
-
-        ReProcurement::where('id', $procurementId)
-            ->update(['status' => ($sold ? ProcurementStatus::Sold : ProcurementStatus::Selling)->value]);
     }
 
     /**

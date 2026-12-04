@@ -166,6 +166,9 @@ class HsProperty extends Model
                 $lot->project?->syncStatusFromLots();
             }
         }
+
+        // 区画の無い仕入れ案件: 契約の行がまだ残っている時点で呼ばれる（建売の削除）ので、自分を数えないで決める
+        ReProcurement::settleForHousing($this, true);
     }
 
     /**

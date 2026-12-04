@@ -13,6 +13,7 @@ use App\Support\AreaConverter;
 use App\Support\ConsumptionTax;
 use App\Support\DeletionBlockers;
 use App\Support\LandCostAllocation;
+use App\Support\ProcurementLotClaims;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -222,11 +223,54 @@ class ReProcurement extends Model
         }
     }
 
+    /**
+     * 売れたことにするものの有無から、仕入れ案件のステータスを決める（設計書 2026-12-04-landless-procurement-claims §4）。
+     *
+     * - 区画のある案件: syncStatusFromLots()（今の決まり）
+     * - 区画の無い案件: 売れたことにするもの（不動産の契約・契約のある建売・契約以降の注文住宅）があれば販売済、無ければ販売中。
+     *   更新はクエリビルダ（モデルイベントを通さない）。戻る先は覚えない（決済完了 → 売れた → 戻したら販売中）
+     *
+     * @param  ReContract|HsProperty|HsCustomOrder|null  $leaving  これから離れるもの（DB にまだ残っているが数えない）。
+     *                                                             契約の行が残る建売の削除・契約の削除のように、変更の前に呼ぶときだけ渡す
+     */
+    public static function settleFromTakers(int $procurementId, ReContract|HsProperty|HsCustomOrder|null $leaving = null): void
+    {
+        if (ReProcurementLot::where('procurement_id', $procurementId)->exists()) {
+            self::find($procurementId)?->syncStatusFromLots();
+
+            return;
+        }
+
+        $status = ProcurementLotClaims::hasSoldTaker($procurementId, $leaving) ? ProcurementStatus::Sold : ProcurementStatus::Selling;
+        self::where('id', $procurementId)->update(['status' => $status->value]);
+    }
+
+    /**
+     * 建売・注文住宅の土地元が「区画の無い仕入れ案件」のとき、その案件のステータスを決め直す。
+     * 保存済みの土地元（getRawOriginal）で見る。種別が仕入れ案件でない・案件が無い・区画を選んでいるときは何もしない
+     * （区画を選んでいるものは ReProcurementLot::markSold() / markOnSale() が動かす）。
+     *
+     * @param  bool  $leaving  この建売・注文住宅がこれから売れたことにならなくなる（削除・契約の削除・契約より前へ戻す）。
+     *                          自分を数えないで決める
+     */
+    public static function settleForHousing(HsProperty|HsCustomOrder $owner, bool $leaving): void
+    {
+        $procurementId = $owner->getRawOriginal('re_procurement_id');
+        if ($owner->getRawOriginal('land_source_type') !== 'procurement' || ! $procurementId || $owner->getRawOriginal('re_procurement_lot_id')) {
+            return;
+        }
+
+        self::settleFromTakers((int) $procurementId, $leaving ? $owner : null);
+    }
+
     /** 区画のある土地の物件種別を土地以外へ変えようとしたときの断り（編集画面） */
     public const TYPE_LOCKED_BY_LOT = '区画が登録されているため、物件種別を変えられません。先に区画を削除してください。';
 
     /** 契約のある案件のステータスを「販売済」から変えようとしたときの断り（一覧の小窓と編集画面。Bug #139） */
     public const STATUS_LOCKED_BY_CONTRACT = 'この仕入れ案件には契約があるため、ステータスは「販売済」から変えられません。契約を削除すると「販売中」に戻ります。';
+
+    /** 区画の無い案件が建売の契約・契約以降の注文住宅に使われているときに、「販売済」から変えようとしたときの断り（設計書 2026-12-04-landless-procurement-claims §5） */
+    public const STATUS_LOCKED_BY_HOUSING = 'この仕入れ案件は建売・注文住宅の契約に使われているため、ステータスは「販売済」から変えられません。建売の契約を削除するか、注文住宅を「見積り」以前に戻すと「販売中」に戻ります。';
 
     /** 区画のある土地で、成約でない区画があるのに「販売済」へ変えようとしたときの断り（%d は成約でない区画の数。Bug #145） */
     public const STATUS_SOLD_NEEDS_ALL_LOTS = '区画のある土地は、すべての区画が成約になると自動で「販売済」になります（成約でない区画が %d 件あります）。';
@@ -237,8 +281,9 @@ class ReProcurement extends Model
     /**
      * 手でそのステータスへ変えるのを断る文（断らないなら null）。一覧の小窓と編集画面の入力チェックが使う。
      *
-     * - 区画の無い案件（Bug #139）: 契約のある案件は「販売済」か今のステータスにしかできない。
-     *   戻すと契約の登録画面にまた出て、同じ案件に 2 件目の契約を作れてしまうため。
+     * - 区画の無い案件（Bug #139）: 売れたことにするもの（不動産の契約・契約のある建売・契約以降の注文住宅）がある案件は
+     *   「販売済」か今のステータスにしかできない。戻すと契約の登録画面にまた出て、同じ案件に 2 件目を付けられてしまうため。
+     *   不動産の契約があれば STATUS_LOCKED_BY_CONTRACT、建売・注文住宅だけなら STATUS_LOCKED_BY_HOUSING。
      * - 区画のある土地（Bug #145）: 「販売済」かどうかは区画で決める（syncStatusFromLots() と同じ数え方）。
      *   全区画が成約なら「販売済」にしかできず、成約でない区画があれば「販売済」にはできない。
      *   Bug #139 の歯止めは使わない — 使うと、1 区画にだけ契約がある土地を手で販売済にしたとき販売中に戻せなかった。
@@ -258,9 +303,14 @@ class ReProcurement extends Model
 
         $lots = ReProcurementLot::where('procurement_id', $this->id)->get(['status']);
         if ($lots->isEmpty()) {
-            return $status !== ProcurementStatus::Sold->value && $this->contracts()->exists()
-                ? self::STATUS_LOCKED_BY_CONTRACT
-                : null;
+            if ($status === ProcurementStatus::Sold->value) {
+                return null;
+            }
+            if ($this->contracts()->exists()) {
+                return self::STATUS_LOCKED_BY_CONTRACT;
+            }
+
+            return ProcurementLotClaims::hasSoldTaker((int) $this->id) ? self::STATUS_LOCKED_BY_HOUSING : null;
         }
 
         $unsold = $lots->reject(fn (ReProcurementLot $lot) => $lot->status === LotStatus::Sold)->count();

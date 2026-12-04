@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\RealEstate\Screens;
 
+use App\Models\HsContract;
+use App\Models\HsCustomOrder;
+use App\Models\HsProperty;
 use App\Models\ReContract;
 use App\Models\ReProcurement;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -352,5 +355,95 @@ class ProcurementContractLockTest extends RealEstateScreenTestCase
 
         $this->assertFlash($html, 'success', '仕入れ案件「RE-PRC-001」を更新しました。');
         $this->assertSame('negotiating', $land->fresh()->status->value);
+    }
+
+    // ============================================================
+    // 建売・注文住宅の契約（区画の無い案件。設計書 2026-12-04-landless-procurement-claims §5）
+    // ============================================================
+
+    private function buildingOn(ReProcurement $land, bool $contracted): HsProperty
+    {
+        $property = HsProperty::create([
+            'property_code' => 'HS-001', 'property_name' => '勝山の建売', 'status' => 'design', 'address' => '愛媛県松山市平井町1-3',
+            'land_source_type' => 'procurement', 're_procurement_id' => $land->id, 'created_by' => $this->user->id,
+        ]);
+        if ($contracted) {
+            $buyer = $this->buyer();
+            HsContract::create([
+                'property_id' => $property->id, 'customer_id' => $buyer->id, 'customer_name' => $buyer->full_name,
+                'selling_price_land' => 10000000, 'selling_price_building' => 20000000, 'tax_rate' => 10,
+                'contract_date' => '2026-09-01', 'created_by' => $this->user->id,
+            ]);
+        }
+
+        return $property;
+    }
+
+    private function orderOn(ReProcurement $land, string $status): HsCustomOrder
+    {
+        return HsCustomOrder::create([
+            'order_code' => 'CO-001', 'order_name' => '山田邸 新築工事', 'status' => $status, 'customer_name' => '山田 太郎',
+            'address' => '愛媛県松山市平井町1-2', 'tax_rate' => 10, 'land_source_type' => 'procurement',
+            're_procurement_id' => $land->id, 'created_by' => $this->user->id,
+        ]);
+    }
+
+    /** 一覧の小窓で「販売中」を選ぶと、文は新しい文の全文で断られる（案件は販売済のまま） */
+    private function assertListRefusesSelling(ReProcurement $land, string $message): void
+    {
+        $request = $this->chooseOnList('selling')['requests'][0];
+        $response = $this->sendCaptured($request)->assertStatus(422);
+        $after = $this->chooseOnList('selling', $this->asFetchResponse($response));
+
+        $this->assertSame([$message], $after['alerts']);
+        $this->assertSame('sold', $land->fresh()->status->value);
+    }
+
+    public function test_a_procurement_used_by_a_building_contract_cannot_leave_sold(): void
+    {
+        $land = $this->procurement(['status' => 'sold']);
+        $this->buildingOn($land, true);
+
+        $this->assertListRefusesSelling($land, ReProcurement::STATUS_LOCKED_BY_HOUSING);
+
+        $url = route('realestate.procurements.edit', $land);
+        $html = $this->landed($this->submit($this->fill($this->editForm($land), ['status' => 'selling']), $url));
+        $this->assertErrorItem($html, ReProcurement::STATUS_LOCKED_BY_HOUSING);
+        $this->assertSame('sold', $land->fresh()->status->value);
+    }
+
+    public function test_a_procurement_used_by_a_contracted_order_cannot_leave_sold(): void
+    {
+        $land = $this->procurement(['status' => 'sold']);
+        $this->orderOn($land, 'contracted');
+
+        $this->assertListRefusesSelling($land, ReProcurement::STATUS_LOCKED_BY_HOUSING);
+
+        $url = route('realestate.procurements.edit', $land);
+        $html = $this->landed($this->submit($this->fill($this->editForm($land), ['status' => 'selling']), $url));
+        $this->assertErrorItem($html, ReProcurement::STATUS_LOCKED_BY_HOUSING);
+        $this->assertSame('sold', $land->fresh()->status->value);
+    }
+
+    /** 契約の前の建売・見積りの注文住宅は売れたことにならないので、「販売中」へ変えられる（守り） */
+    public function test_a_building_before_contract_does_not_lock_the_status(): void
+    {
+        $land = $this->procurement(['status' => 'sold']);
+        $this->buildingOn($land, false);
+
+        $request = $this->chooseOnList('selling')['requests'][0];
+        $this->sendCaptured($request)->assertOk();
+
+        $this->assertSame('selling', $land->fresh()->status->value);
+    }
+
+    /** 不動産の契約があるときは今の文のまま（守り） */
+    public function test_a_real_estate_contract_keeps_the_old_message(): void
+    {
+        $land = $this->procurement(['status' => 'sold']);
+        $this->contractFor($land);
+        $this->buildingOn($land, true);
+
+        $this->assertListRefusesSelling($land, ReProcurement::STATUS_LOCKED_BY_CONTRACT);
     }
 }
