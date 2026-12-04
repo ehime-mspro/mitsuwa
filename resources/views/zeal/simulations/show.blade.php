@@ -33,7 +33,7 @@
         $currentYm = \App\Support\ZealFiscalYear::currentMonthYm();
     @endphp
 
-    <div x-data="zealActualsSync({{ $simulation->id }}, '{{ $previewUrl }}', '{{ $applyUrl }}', '{{ csrf_token() }}', '{{ $currentYm }}')"
+    <div x-data="zealActualsSync({{ $simulation->id }}, '{{ $previewUrl }}', '{{ $applyUrl }}', '{{ $currentYm }}')"
          class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-5">
         <div>
             <h1 class="text-lg font-bold text-gray-900">{{ $simulation->fiscal_year }}年度 経営試算表</h1>
@@ -257,7 +257,7 @@
     @include('_partials._ajax_get_failure')
     <script>
         // Alpine x-data 関数（CLAUDE.md ルール: x-data 内に > を含むアロー関数禁止）
-        function zealActualsSync(simulationId, previewUrl, applyUrl, csrfToken, currentYm) {
+        function zealActualsSync(simulationId, previewUrl, applyUrl, currentYm) {
             return {
                 modalOpen: false,
                 loading: false,
@@ -286,7 +286,8 @@
                         headers: {
                             'Accept': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest',
-                            'X-CSRF-TOKEN': csrfToken,
+                            // 鍵は送るときにメタから読む（「戻る」で出した画面は部品がメタを差し替える。Bug #137 の追記）
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                         },
                         credentials: 'same-origin',
                     })
