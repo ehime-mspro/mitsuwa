@@ -10,7 +10,6 @@
         function procurementDetail() {
             var ei = costExcelImporterFactory({
                 baseUrl: 'http://.../costs/bulk-import',
-                csrf: 'csrf-token',
                 costItems: [...],         // [{id, name}]
                 costAliasMap: {...},      // { canonName: [aliases] }
                 costSkipList: [...],      // 部分一致でスキップする項目名
@@ -587,7 +586,8 @@ function costExcelImporterFactory(opts) {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': self._costExcelOpts.csrf,
+                    // 鍵は送るときにメタから読む（「戻る」で出した画面は部品がメタを差し替える。Bug #137 の追記）
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
                     'Accept': 'application/json'
                 },
                 body: JSON.stringify({ mode: self.costExcelImport.mode, rows: rows })

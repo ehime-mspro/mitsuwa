@@ -172,10 +172,9 @@ function costSectionFormController() {
         oldCosts:        @json($oldCostsForJs),
         gridItems:       @json($costGridItems ?? []),
     };
-    // 既存の Excel importer factory を流用。サーバー Ajax は使わないので baseUrl/csrf は null。
+    // 既存の Excel importer factory を流用。サーバー Ajax は使わないので baseUrl は null。
     var ei = costExcelImporterFactory({
         baseUrl:         null,
-        csrf:            null,
         costItems:       opts.costItems,
         costAliasMap:    opts.costAliasMap,
         costSkipList:    opts.costSkipList,
@@ -283,7 +282,6 @@ function costSectionFormController() {
     }, ei, costGridFactory({
         items:     opts.gridItems,
         saveUrl:   null,
-        csrf:      null,
         canDelete: true
     }));
 }

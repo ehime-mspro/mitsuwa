@@ -474,7 +474,6 @@
 function projectDetail() {
     var costExcelEi = costExcelImporterFactory({
         baseUrl:         '{{ url("/realestate/projects/" . $project->id . "/costs/bulk-import") }}',
-        csrf:            document.querySelector('meta[name="csrf-token"]').content,
         costItems:       @json($costItemsForJs),
         costAliasMap:    @json($costAliasMap),
         costSkipList:    @json($costSkipList),
@@ -499,7 +498,6 @@ function projectDetail() {
             var rate = ((this.lotSellingTotal - this.effectiveTotal) / this.lotSellingTotal * 100);
             return rate.toFixed(1) + '%';
         },
-        token: document.querySelector('meta[name="csrf-token"]').content,
         baseUrl: '{{ url("/realestate/projects/" . $project->id . "/costs") }}',
 
         get estimatedTotal() {
@@ -544,7 +542,7 @@ function projectDetail() {
             var self = this;
             fetch(self.baseUrl + '/' + cost.id, {
                 method: 'DELETE',
-                headers: { 'X-CSRF-TOKEN': self.token, 'Accept': 'application/json' }
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'), 'Accept': 'application/json' }
             })
             .then(function(r) {
                 if (!r.ok) {
@@ -583,7 +581,6 @@ function projectDetail() {
     }, costExcelEi, costGridFactory({
         items:     @json($costGridItems),
         saveUrl:   '{{ route('realestate.projects.costs.batch', $project) }}',
-        csrf:      document.querySelector('meta[name="csrf-token"]').content,
         canDelete: @json($costGridCanDelete)
     }));
 }

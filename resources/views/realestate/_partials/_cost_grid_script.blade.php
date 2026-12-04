@@ -8,7 +8,6 @@
             return Object.assign({ ...今のリテラル（getter を持つ）... }, costExcelEi, costGridFactory({
                 items:     [...],     // ReCostItem::forCostGrid()（停止中も含めた全件・sort_order・id の順）
                 saveUrl:   '...',     // 表をまとめて保存する受け口（PUT …/costs/batch）。新規登録は null（送らない）
-                csrf:      '...',     // 新規登録は null
                 canDelete: true        // 保存済みの行を消せるか（経営層だけ）。新規登録は権限の断りが無い
             }));
         }
@@ -317,7 +316,8 @@ function costGridFactory(opts) {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-TOKEN': this._costGridOpts.csrf
+                    // 鍵は送るときにメタから読む（「戻る」で出した画面は部品がメタを差し替える。Bug #137 の追記）
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                 },
                 body: JSON.stringify(body)
             })

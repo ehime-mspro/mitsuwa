@@ -475,7 +475,6 @@
 function procurementDetail() {
     var costExcelEi = costExcelImporterFactory({
         baseUrl:         '{{ url("/realestate/procurements/" . $procurement->id . "/costs/bulk-import") }}',
-        csrf:            document.querySelector('meta[name="csrf-token"]').content,
         costItems:       @json($costItemsForJs),
         costAliasMap:    @json($costAliasMap),
         costSkipList:    @json($costSkipList),
@@ -487,7 +486,6 @@ function procurementDetail() {
         costMessage: '',
         simA: { sellingPrice: {{ $procurement->getTargetSellingPriceTotal() ?? 0 }} },
         simB: { targetRate: 20 },
-        token: document.querySelector('meta[name="csrf-token"]').content,
         baseUrl: '{{ url("/realestate/procurements/" . $procurement->id . "/costs") }}',
 
         // --- 原価合計 ---
@@ -536,7 +534,7 @@ function procurementDetail() {
             var self = this;
             fetch(self.baseUrl + '/' + cost.id, {
                 method: 'DELETE',
-                headers: { 'X-CSRF-TOKEN': self.token, 'Accept': 'application/json' }
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'), 'Accept': 'application/json' }
             })
             .then(function(r) {
                 if (!r.ok) {
@@ -575,7 +573,6 @@ function procurementDetail() {
     }, costExcelEi, costGridFactory({
         items:     @json($costGridItems),
         saveUrl:   '{{ route('realestate.procurements.costs.batch', $procurement) }}',
-        csrf:      document.querySelector('meta[name="csrf-token"]').content,
         canDelete: @json($costGridCanDelete)
     }));
 }
