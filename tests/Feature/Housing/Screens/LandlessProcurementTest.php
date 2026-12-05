@@ -308,7 +308,7 @@ class LandlessProcurementTest extends HousingScreenTestCase
 
     public function test_the_returned_building_screen_drops_the_taken_procurement(): void
     {
-        $land = $this->procurement();
+        $land = $this->costedProcurement(); // 原価あり＝取られた案件を選んだままなら土地原価が計算できる（7,850,000）
         $url = route('housing.properties.create');
         $stale = $this->fill($this->propertyCreateForm($land), ['property_name' => '平井 建売 2']);
         $this->buildingOn($land);
@@ -318,12 +318,13 @@ class LandlessProcurementTest extends HousingScreenTestCase
 
         $returned = $this->browserForm($html, 'action="' . route('housing.properties.store') . '"', 'housingPropertyForm');
         $this->assertSame('', (string) $returned['fields']['re_procurement_id'], '取られた案件が選ばれたまま戻った');
-        $this->assertSame('', (string) ($returned['fields']['land_cost'] ?? ''), '取られた案件から土地原価を計算した');
+        $run = $this->driveAlpine($html, 'housingPropertyForm', $this->xData($html, 'housingPropertyForm'), '', [], true, ['computedLandCost']);
+        $this->assertSame([null], $run['evaluated'], '取られた案件から土地原価を計算した');
     }
 
     public function test_the_returned_order_screen_drops_the_taken_procurement(): void
     {
-        $land = $this->procurement();
+        $land = $this->costedProcurement(); // 原価あり＝取られた案件を選んだままなら土地原価が計算できる（7,850,000）
         $url = route('housing.custom-orders.create');
         $stale = $this->orderCreateForm($land, $this->buyer('佐藤', '花子'), 'contracted');
         $this->buildingOn($land);
@@ -333,6 +334,8 @@ class LandlessProcurementTest extends HousingScreenTestCase
 
         $returned = $this->composedForm($html, route('housing.custom-orders.store'), 'customOrderForm', null, ['buyerSelect' => '']);
         $this->assertSame('', (string) $returned['fields']['re_procurement_id'], '取られた案件が選ばれたまま戻った');
+        $run = $this->driveAlpine($html, 'customOrderForm', $this->xData($html, 'customOrderForm'), '', [], true, ['computedLandCost']);
+        $this->assertSame([null], $run['evaluated'], '取られた案件から土地原価を計算した');
     }
 
     public function test_the_returned_contract_edit_drops_the_taken_procurement(): void
