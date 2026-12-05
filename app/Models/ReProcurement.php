@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\HousingLandSourceType;
 use App\Enums\LotStatus;
 use App\Enums\ProcurementStatus;
 use App\Enums\RealEstatePropertyType;
@@ -256,7 +257,7 @@ class ReProcurement extends Model
     public static function settleForHousing(HsProperty|HsCustomOrder $owner, bool $leaving): void
     {
         $procurementId = $owner->getRawOriginal('re_procurement_id');
-        if ($owner->getRawOriginal('land_source_type') !== 'procurement' || ! $procurementId || $owner->getRawOriginal('re_procurement_lot_id')) {
+        if ($owner->getRawOriginal('land_source_type') !== HousingLandSourceType::Procurement->value || ! $procurementId || $owner->getRawOriginal('re_procurement_lot_id')) {
             return;
         }
 
