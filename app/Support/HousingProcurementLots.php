@@ -15,7 +15,8 @@ use Illuminate\Support\Collection;
  * - 区画の選択肢: 取られていない区画 ＋ $current が今持っている区画（今の区画は、あとでほかに取られていても残す。
  *   見積りの注文住宅の区画は、ほかの契約などに取られることがある。決めたこと 4・Bug #130）
  * - 仕入れ案件の選択肢: 区画のある土地で、区画の選択肢が 1 つも残らないものは出さない（選んでも区画を選べず、保存で
- *   「区画を選んでください。」と断られるだけなので）。$current の今の仕入れ案件は残す
+ *   「区画を選んでください。」と断られるだけなので）。区画の無い案件は、契約・建売・契約以降の注文住宅に使われていれば出さない。
+ *   $current の今の仕入れ案件は残す
  * - 初めの選択（入力エラーで戻った画面・編集画面）: 選んでいた区画が区画の選択肢に無ければ選ばない（取られた区画で断られて
  *   戻った画面に、その区画を選んだまま描かない＝ x-model の値が選択肢に無い形にしない。Top trap #3）
  *
@@ -61,11 +62,23 @@ final class HousingProcurementLots
         $excluded = self::excludedLotIds($lotIdsByProcurement->keys()->all(), $current);
         $currentId = self::digits($current?->getRawOriginal('re_procurement_id'));
 
-        return $procurements->filter(function (ReProcurement $procurement) use ($lotIdsByProcurement, $excluded, $currentId) {
-            $lots = $lotIdsByProcurement->get($procurement->id);
-            $full = $lots !== null && $lots->every(fn (ReProcurementLot $lot) => in_array((int) $lot->id, $excluded, true));
+        // 区画の無い案件は、契約・建売・契約以降の注文住宅に使われていれば出さない（見積りの注文住宅は使っていない。
+        // 判定は ProcurementLotClaims の 1 か所。設計書 2026-12-04-landless-procurement-claims §2）
+        $takenLotless = ProcurementLotClaims::takenProcurementIds(
+            $procurements->pluck('id')->reject(fn ($id) => $lotIdsByProcurement->has($id))->all(),
+            $current,
+        );
 
-            return ! $full || (int) $procurement->id === $currentId;
+        return $procurements->filter(function (ReProcurement $procurement) use ($lotIdsByProcurement, $excluded, $currentId, $takenLotless) {
+            if ((int) $procurement->id === $currentId) {
+                return true;
+            }
+            $lots = $lotIdsByProcurement->get($procurement->id);
+            if ($lots === null) {
+                return ! in_array((int) $procurement->id, $takenLotless, true);
+            }
+
+            return ! $lots->every(fn (ReProcurementLot $lot) => in_array((int) $lot->id, $excluded, true));
         })->values();
     }
 

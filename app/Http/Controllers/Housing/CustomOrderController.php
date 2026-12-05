@@ -298,6 +298,15 @@ class CustomOrderController extends Controller
             if ($refusal !== null) {
                 return response()->json(['success' => false, 'message' => $refusal], 422);
             }
+            // 区画の無い仕入れ案件が、ほかの契約・建売・契約以降の注文住宅に使われていれば断る（取るのは「契約」をまたぐこの変更）
+            $procurementRefusal = ProcurementLotClaims::procurementRefusal(
+                $customOrder->land_source_type?->value === HousingLandSourceType::Procurement->value ? $customOrder->re_procurement_id : null,
+                $customOrder,
+                true,
+            );
+            if ($procurementRefusal !== null) {
+                return response()->json(['success' => false, 'message' => $procurementRefusal], 422);
+            }
         }
 
         // ステータスの保存（買主のランクを含む）と区画のステータスの連動は 1 つのトランザクション（docs/RULES.md Bug #148）
@@ -514,6 +523,15 @@ class CustomOrderController extends Controller
             $refusal = ProcurementLotClaims::refusal($request->input('re_procurement_lot_id'), $current, $selfTakes);
             if ($refusal !== null) {
                 $validator->errors()->add('re_procurement_lot_id', $refusal);
+            }
+
+            // 区画の無い仕入れ案件は、ほかの契約・建売・契約以降の注文住宅に使われていれば断る（新しく選ぶ・変えるときと、
+            // この保存で取る＝「契約」へ進めるとき。今の案件のままの保存は断らない。設計書 2026-12-04-landless-procurement-claims §3）
+            if (! $validator->errors()->has('land_source_type')) {
+                $procurementRefusal = ProcurementLotClaims::procurementRefusal($request->input('re_procurement_id'), $current, $selfTakes);
+                if ($procurementRefusal !== null) {
+                    $validator->errors()->add('re_procurement_id', $procurementRefusal);
+                }
             }
         })->validate();
     }

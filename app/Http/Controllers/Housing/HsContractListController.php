@@ -434,6 +434,15 @@ class HsContractListController extends Controller
             if ($refusal !== null) {
                 $validator->errors()->add('re_procurement_lot_id', $refusal);
             }
+
+            // 区画の無い仕入れ案件は、ほかの契約・建売・契約以降の注文住宅に使われていれば断る（別の案件へ替えるときだけ。
+            // この画面はステータスを変えないので、今の案件のままの保存は断らない。設計書 2026-12-04-landless-procurement-claims §3）
+            if (! $validator->errors()->has('land_source_type')) {
+                $procurementRefusal = ProcurementLotClaims::procurementRefusal($request->input('re_procurement_id'), $hsCustomOrder, false);
+                if ($procurementRefusal !== null) {
+                    $validator->errors()->add('re_procurement_id', $procurementRefusal);
+                }
+            }
         })->validate();
 
         DB::transaction(function () use ($validated, $request, $hsCustomOrder) {
