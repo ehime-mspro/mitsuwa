@@ -400,4 +400,57 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ## 実測記録
 
-（Task 6・7 で書く）
+### Task 6 変異テスト
+
+道具は作業場所の `.claude/route-coverage-tools/mutate/` の `mutate_lds.py`・表 `specs_landless.py`・結果 `results-landless-procurement-claims.rerun-*`（どれも git の外）。1 行ずつ当てて `tests/Feature/RealEstate tests/Feature/Housing` を流し、落ちたテストの組と理由の文の一部を表と突き合わせた（Bug #44 の作法。流す前に全行が 1 回だけ当たることを確かめた）。
+
+結果: **44 行（カナリアを含む）すべて MATCH・穴 12 行はテストを足して塞いだ・等価 0**。穴の 12 行は、テストを足す前に当てて緑（`OK (1404 tests, 30166 assertions)`）を確かめ、テストを足して（`b64f5658`）当て直すと、狙ったテストが狙った理由で落ちた。R1 は 2 回目に期待の書き漏れ（Bug #139 の選択肢のテスト 3 本も「契約のある案件が選択肢に出ている」で落ちた）→ 期待を足して当て直し MATCH。変異の無いコード: `OK (1412 tests, 30623 assertions)`・警告なし。
+
+- C0 カナリア（断りの文を 1 字変える）: MATCH・22 本（テストを足す前は 18 本）
+- M1 `takenProcurementIds` が区画のある案件も数える: MATCH・1 本
+- M2 `$except` を外す（自分も数える）: MATCH・4 本
+- M3a 建売の種別の条件を外す: 穴 → テストを足した（`test_a_building_or_order_on_another_land_source_does_not_take`）→ MATCH・1 本
+- M3b 注文住宅の種別の条件を外す: 穴 → 同じテスト → MATCH・1 本
+- M4 契約以降の絞りを外す（見積りも取る）: MATCH・9 本
+- M5 `procurementRefusal` の `$changed` をいつも真に（Review Focus 1）: MATCH・5 本
+- M6 `! $changed && ! $selfTakes` の `$selfTakes` を外す: MATCH・3 本
+- M7 `IntegerRuleId::read` を `digits` に（Review Focus 3）: MATCH・2 本
+- M8 `hasSoldTaker` が契約の前の建売も数える: MATCH・3 本
+- M9 `settleFromTakers` が `$leaving` を見ない（建売の削除・Review Focus 5）: MATCH・2 本
+- M9b 見積りだけで販売済にする: MATCH・2 本
+- M9c 契約の付け替えで旧の区画の無い案件を決め直さない: MATCH・2 本
+- M10 `statusRefusal` の新しい分岐を消す: MATCH・2 本
+- H1 `releaseLots()` の `settleForHousing` の呼び出しを消す: MATCH・3 本
+- H2 建売の契約の登録で `settleForHousing` を呼ばない: MATCH・1 本
+- H3 `syncLotStatus()` の戻り側を消す: MATCH・1 本
+- H4 `releaseLot()`（注文住宅の削除）の `settleForHousing` を消す: MATCH・1 本
+- R1 RE の `procurementChoices` の外し方を消す: 期待の書き漏れ（DIFF）→ 期待を足した → MATCH・10 本
+- R2 RE の `after()` の新しい断りを消す: MATCH・6 本
+- R3 RE の `after()` で `procurement_id` の誤りがあっても見る（Review Focus 4）: MATCH・1 本
+- J1c RE の登録画面の `init()` の外し方を消す: MATCH・2 本
+- J1e RE の編集画面の `init()` の外し方を消す: MATCH・2 本
+- J3c RE の登録画面: 戻った画面で原価をいつも空にする: 穴 → テストを足した（`test_the_returned_screen_keeps_a_hand_typed_cost`）→ MATCH・1 本
+- J3e RE の編集画面: 戻った画面で原価をいつも空にする: 穴 → テストを足した（`test_the_returned_edit_screen_keeps_a_hand_typed_cost`）→ MATCH・1 本
+- S1 `offered()` の外し方を消す: MATCH・9 本
+- S2 建売の保存の断りを消す: MATCH・4 本
+- S3 注文住宅の保存の断りを消す: MATCH・5 本
+- S4 契約一覧から開く注文住宅の契約の編集の保存の断りを消す: MATCH・2 本
+- S5 一覧の小窓の断りを消す: MATCH・1 本
+- S6 `listedId()` を通さない: MATCH・5 本
+- L1p 建売の登録画面で `listedId()` を通さない: MATCH・1 本
+- L1c 注文住宅の登録画面で `listedId()` を通さない: MATCH・1 本
+- L4 建売の編集画面で `listedId()` を通さない: 穴 → テストを足した（`test_the_returned_building_edit_does_not_select_the_taken_procurement`）→ MATCH・1 本
+- L5 注文住宅の編集画面で `listedId()` を通さない: 穴 → テストを足した（`test_the_returned_order_edit_drops_the_taken_procurement`）→ MATCH・1 本
+- L7 契約一覧から開く注文住宅の契約の編集で `listedId()` を通さない: MATCH・1 本
+- L6p 建売の `computedLandCost` を戻す（`old()` の仕入れ案件から計算）: MATCH・2 本
+- L6c 注文住宅の `computedLandCost` を戻す: MATCH・2 本
+- G1 建売の保存: 土地の誤りがあっても案件の断りを足す: 穴 → テストを足した（`test_a_contracted_building_shows_only_the_land_lock`）→ MATCH・1 本
+- G2 注文住宅の保存: 同じ: 穴 → テストを足した（`test_a_contracted_order_shows_only_the_land_lock`）→ MATCH・1 本
+- G3 契約一覧から開く注文住宅の契約の編集: 同じ: 穴 → テストを足した（`test_a_contracted_order_on_the_contract_list_shows_only_the_land_lock`）→ MATCH・1 本
+- G4p 建売の断りを `re_procurement_lot_id` に付ける: 穴 → 戻った画面のテストに「断りが仕入れ案件の選択欄の下に出る」を足した → MATCH・1 本
+- G4c 注文住宅の断りを `re_procurement_lot_id` に付ける: 穴 → 同じ（登録・編集の 2 本）→ MATCH・2 本
+- G4l 契約の編集の断りを `re_procurement_lot_id` に付ける: 穴 → 同じ → MATCH・1 本
+
+### Task 7 全件テスト・ビューの lint・実ブラウザ
+
+（Task 7 で書く）
