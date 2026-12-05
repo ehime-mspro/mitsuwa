@@ -73,12 +73,13 @@ class JsEmbeddingTest extends HousingScreenTestCase
         // ⚠ 契約前の注文住宅で見る — 契約済みは土地の紐付けを読み取り専用で出し、JS には入力でなく保存済みの値を渡す（LandLockTest）
         $order = $this->customOrder(['status' => 'estimation', 'contract_date' => '2026-09-10', 'customer_id' => $this->buyer('佐藤', '花子')->id]);
         $url = route('housing.contracts.edit-custom-order', $order);
-        // 仕入れ案件・区画の番号に `'` と `\` を入れて送る。番号として読めない値・選択肢に無い案件と区画は選ばない（''）。
-        // 仕入れ案件の初めの値はコントローラが listedId() を通して渡すので、`'` や `\` の文字そのものは JS に届かない（Bug #76 の守りは landSourceType が受け持つ）
-        $this->actingAs($this->user)->from($url)->put(route('housing.contracts.update-custom-order', $order), ['land_source_type' => 'procurement', 're_procurement_id' => "1'\\", 're_project_lot_id' => "1'\\"]);
+        // 土地の種別・仕入れ案件・区画の番号に `'` と `\` の入った値を送る（手で組んだ送信と同じ。種別は入力チェックの in: で断られて戻る）。
+        // 土地の種別は old() から Js::from で JS に書かれるので、元の文字のまま届く（この画面の Bug #76 の守り）。
+        // 仕入れ案件の初めの値はコントローラが listedId() を通して渡し（番号として読めない値は選ばない）、区画は一覧に無いので、どちらも ''
+        $this->actingAs($this->user)->from($url)->put(route('housing.contracts.update-custom-order', $order), ['land_source_type' => self::TRICKY, 're_procurement_id' => "1'\\", 're_project_lot_id' => "1'\\"]);
         $html = $this->htmlOf($url);
 
         $run = $this->driveAlpine($html, 'customOrderEditForm', $this->xData($html, 'customOrderEditForm'), '', [], true, ['landSourceType', 'reProcurementId', 'reProjectLotId']);
-        $this->assertSame(['procurement', '', ''], $run['evaluated'], '入力エラーで戻った値が画面の JS に渡る形が違う／選択肢に無い案件か区画を選んでいる');
+        $this->assertSame([self::TRICKY, '', ''], $run['evaluated'], '入力エラーで戻った値が画面の JS に元の文字のまま渡らない／選択肢に無い案件か区画を選んでいる');
     }
 }
