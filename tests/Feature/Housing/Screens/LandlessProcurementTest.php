@@ -315,6 +315,7 @@ class LandlessProcurementTest extends HousingScreenTestCase
 
         $html = $this->landed($this->submit($stale, $url));
         $this->assertErrorItem($html, self::TAKEN_BY_BUILDING);
+        $this->assertErrorUnderProcurement($html, '<p class="text-xs text-red-600 mt-1">');
 
         $returned = $this->browserForm($html, 'action="' . route('housing.properties.store') . '"', 'housingPropertyForm');
         $this->assertSame('', (string) $returned['fields']['re_procurement_id'], '取られた案件が選ばれたまま戻った');
@@ -331,6 +332,7 @@ class LandlessProcurementTest extends HousingScreenTestCase
 
         $html = $this->landed($this->submit($stale, $url));
         $this->assertErrorItem($html, self::TAKEN_BY_BUILDING);
+        $this->assertErrorUnderProcurement($html, '<p class="text-xs text-red-600 mt-1">');
 
         $returned = $this->composedForm($html, route('housing.custom-orders.store'), 'customOrderForm', null, ['buyerSelect' => '']);
         $this->assertSame('', (string) $returned['fields']['re_procurement_id'], '取られた案件が選ばれたまま戻った');
@@ -350,9 +352,52 @@ class LandlessProcurementTest extends HousingScreenTestCase
 
         $html = $this->landed($this->submit($stale, $url));
         $this->assertErrorItem($html, self::TAKEN_BY_BUILDING);
+        $this->assertErrorUnderProcurement($html, '<p class="error-msg">');
 
         $returned = $this->contractEditForm($order, $html);
         $this->assertSame('', (string) $returned['fields']['re_procurement_id'], '取られた案件が選ばれたまま戻った');
+    }
+
+    /** 変異 L5: 見積りの注文住宅の編集画面で、取られた案件へ替えて断られて戻った画面は、その案件を選んだままにしない */
+    public function test_the_returned_order_edit_drops_the_taken_procurement(): void
+    {
+        $free = $this->procurement(['procurement_code' => 'RE-PRC-002', 'property_name' => '空いている案件']);
+        $order = $this->orderOn($free, ['status' => 'estimation']);
+        $edit = route('housing.custom-orders.edit', $order);
+        $taken = $this->costedProcurement(); // 原価あり＝取られた案件を選んだままなら土地原価が計算できる（7,850,000）
+        $stale = $this->customOrderEditForm($order, $this->selectProcurement($taken), null, '', [$this->apiResponse(route('api.housing.procurement-info', $taken))]);
+        $this->assertSame((string) $taken->id, (string) $stale['fields']['re_procurement_id'], 'テストの前提');
+        $this->buildingOn($taken);   // 開いたあとで、建売がこの案件を使った
+
+        $html = $this->landed($this->submit($stale, $edit));
+        $this->assertErrorItem($html, self::TAKEN_BY_BUILDING);
+        $this->assertErrorUnderProcurement($html, '<p class="text-xs text-red-600 mt-1">');
+        $this->assertSame($free->id, $order->fresh()->re_procurement_id);
+
+        $returned = $this->customOrderEditForm($order, '', $html);
+        $this->assertSame('', (string) $returned['fields']['re_procurement_id'], '取られた案件が選ばれたまま戻った');
+        $run = $this->driveAlpine($html, 'customOrderForm', $this->xData($html, 'customOrderForm'), '', [], true, ['computedLandCost']);
+        $this->assertSame([null], $run['evaluated'], '取られた案件から土地原価を計算した');
+    }
+
+    /** 変異 L4: 建売の編集画面（土地は読み取り専用）に、取られた案件を手で書き換えて送って断られて戻った画面は、その案件を選ばない */
+    public function test_the_returned_building_edit_does_not_select_the_taken_procurement(): void
+    {
+        $land = $this->procurement(['procurement_code' => 'RE-PRC-002', 'property_name' => '今の案件']);
+        $building = $this->buildingOn($land, 'HS-005', '今の建売');
+        $url = route('housing.properties.edit', $building);
+        $form = $this->browserForm($this->htmlOf($url), 'action="' . route('housing.properties.update', $building) . '"', 'housingPropertyForm');
+        $taken = $this->costedProcurement(); // 原価あり（7,850,000）
+        $this->buildingOn($taken);
+        $form['fields']['re_procurement_id'] = (string) $taken->id;   // 手で組んだ送信
+
+        $html = $this->landed($this->submit($form, $url));
+        $this->assertErrorItem($html, self::TAKEN_BY_BUILDING);
+
+        $run = $this->driveAlpine($html, 'housingPropertyForm', $this->xData($html, 'housingPropertyForm'), '', [], true,
+            ['String(data.selectedProcurementId)', 'data.computedLandCost']);
+        $this->assertNotSame((string) $taken->id, $run['evaluated'][0], '取られた案件が選ばれたまま戻った');
+        $this->assertNotSame(7850000, $run['evaluated'][1], '取られた案件から土地原価を計算した');
     }
 
     /** Review Focus 1: 今の案件のまま別の欄の入力エラーで戻った編集画面は、今の案件を選んだままにする（食い違ったデータ） */
@@ -370,6 +415,72 @@ class LandlessProcurementTest extends HousingScreenTestCase
 
         $returned = $this->contractEditForm($order, $html);
         $this->assertSame((string) $land->id, (string) $returned['fields']['re_procurement_id']);
+    }
+
+    // ============================================================
+    // 土地を変えられない画面（変異 G1〜G3）: 土地の紐付けの断りだけを出し、案件の断りを重ねない
+    // ============================================================
+
+    public function test_a_contracted_building_shows_only_the_land_lock(): void
+    {
+        $land = $this->procurement(['procurement_code' => 'RE-PRC-002', 'property_name' => '今の案件']);
+        $building = $this->buildingOn($land, 'HS-005', '今の建売');
+        $this->contract($building, $this->buyer());
+        $url = route('housing.properties.edit', $building);
+        $form = $this->browserForm($this->htmlOf($url), 'action="' . route('housing.properties.update', $building) . '"', 'housingPropertyForm');
+        $taken = $this->procurement();
+        $this->buildingOn($taken);
+        $form['fields']['re_procurement_id'] = (string) $taken->id;   // 手で組んだ送信
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, HsProperty::LAND_LOCKED_BY_CONTRACT);
+        $this->assertStringNotContainsString('この仕入れ案件は', $html, '土地の紐付けの断りに、案件の断りが重なった');
+        $this->assertSame($land->id, $building->fresh()->re_procurement_id);
+    }
+
+    public function test_a_contracted_order_shows_only_the_land_lock(): void
+    {
+        $land = $this->procurement(['procurement_code' => 'RE-PRC-002', 'property_name' => '今の案件']);
+        $order = $this->orderOn($land, ['status' => 'contracted']);
+        $edit = route('housing.custom-orders.edit', $order);
+        $form = $this->customOrderEditForm($order);
+        $taken = $this->procurement();
+        $this->buildingOn($taken);
+        $form['fields']['re_procurement_id'] = (string) $taken->id;   // 手で組んだ送信
+
+        $html = $this->landed($this->submit($form, $edit));
+
+        $this->assertErrorItem($html, HsCustomOrder::LAND_LOCKED_BY_CONTRACT);
+        $this->assertStringNotContainsString('この仕入れ案件は', $html, '土地の紐付けの断りに、案件の断りが重なった');
+        $this->assertSame($land->id, $order->fresh()->re_procurement_id);
+    }
+
+    public function test_a_contracted_order_on_the_contract_list_shows_only_the_land_lock(): void
+    {
+        $land = $this->procurement(['procurement_code' => 'RE-PRC-002', 'property_name' => '今の案件']);
+        $order = $this->orderForContractEdit($land, ['status' => 'contracted']);
+        $url = route('housing.contracts.edit-custom-order', $order);
+        $form = $this->contractEditForm($order, $this->htmlOf($url));
+        $taken = $this->procurement();
+        $this->buildingOn($taken);
+        $form['fields']['re_procurement_id'] = (string) $taken->id;   // 手で組んだ送信
+
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, HsCustomOrder::LAND_LOCKED_BY_CONTRACT);
+        $this->assertStringNotContainsString('この仕入れ案件は', $html, '土地の紐付けの断りに、案件の断りが重なった');
+        $this->assertSame($land->id, $order->fresh()->re_procurement_id);
+    }
+
+    /** 変異 G4: 断りは仕入れ案件の選択欄の下に出る（区画の選択欄の下ではない） */
+    private function assertErrorUnderProcurement(string $html, string $tag): void
+    {
+        $start = strpos($html, '<select name="re_procurement_id"');
+        $end = strpos($html, '<select name="re_procurement_lot_id"');
+        $this->assertNotFalse($start, '仕入れ案件の選択欄が無い');
+        $this->assertNotFalse($end, '区画の選択欄が無い');
+        $this->assertStringContainsString($tag . e(self::TAKEN_BY_BUILDING) . '</p>', substr($html, $start, $end - $start), '案件の断りが仕入れ案件の選択欄の下に出ていない');
     }
 
     /** 保存が通った（着いた画面に入力エラーの箱が無い） */

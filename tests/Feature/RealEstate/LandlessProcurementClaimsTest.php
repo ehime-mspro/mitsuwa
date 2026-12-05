@@ -200,4 +200,24 @@ class LandlessProcurementClaimsTest extends RealEstateScreenTestCase
         }
         $this->assertFalse(ProcurementLotClaims::hasSoldTaker($this->byOrder->id, $this->order));
     }
+
+    /** 変異 M3a・M3b: 土地元が仕入れ案件でない建売・注文住宅は、仕入れ案件の番号が残っていても取らない（古いデータの形） */
+    public function test_a_building_or_order_on_another_land_source_does_not_take(): void
+    {
+        // 画面の保存は種別に合わない番号を空にするが、取込や手直しの古いデータには残りうる
+        HsProperty::create([
+            'property_code' => 'HS-020', 'property_name' => '残った番号の建売', 'status' => 'construction',
+            'land_source_type' => 'customer_land', 're_procurement_id' => $this->free->id, 're_procurement_lot_id' => null,
+            'address' => '愛媛県松山市勝山町4-4', 'created_by' => $this->user->id,
+        ]);
+        HsCustomOrder::create([
+            'order_code' => 'CO-020', 'order_name' => '残った番号の注文住宅', 'status' => 'contracted', 'customer_name' => '大西 花子',
+            'land_source_type' => 'customer_land', 're_procurement_id' => $this->free->id, 're_procurement_lot_id' => null,
+            'address' => '愛媛県松山市勝山町5-5', 'created_by' => $this->user->id,
+        ]);
+
+        $this->assertSame([], ProcurementLotClaims::takenProcurementIds([$this->free->id]), '土地元が仕入れ案件でないものが案件を取った');
+        $this->assertNull(ProcurementLotClaims::procurementRefusal($this->free->id, null, false));
+        $this->assertFalse(ProcurementLotClaims::hasSoldTaker($this->free->id));
+    }
 }

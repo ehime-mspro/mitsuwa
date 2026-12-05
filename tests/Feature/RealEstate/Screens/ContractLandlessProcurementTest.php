@@ -262,4 +262,36 @@ class ContractLandlessProcurementTest extends RealEstateScreenTestCase
         $again = $this->browserForm($html, $this->editNeedle($contract), 'contractEditForm');
         $this->assertSame(['', '', '', '', '18000000'], $this->procurementFields($again), '戻った画面が取られた案件（か、その案件の自動の値）を残している');
     }
+
+    /** 変異 J3c: 断られて戻った登録画面は、取られた案件の自動の値だけを外し、手で打ち直した原価は残す（物件名・所在地は案件から入る hidden） */
+    public function test_the_returned_screen_keeps_a_hand_typed_cost(): void
+    {
+        $procurement = $this->houseWithCost('RE-PRC-001', '勝山の家');
+        $url = route('realestate.contracts.create');
+        $stale = $this->fill($this->createForm($this->htmlOf($url), $procurement), ['cost_amount' => '14000000']);
+        $this->buildingOn($procurement);
+
+        $html = $this->landed($this->submit($stale, $url));
+        $this->assertErrorItem($html, $this->refusalFor('建売物件「HS-001 平井 建売 1」'));
+
+        $again = $this->browserForm($html, $this->storeNeedle(), 'contractForm');
+        $this->assertSame(['', '', '', '14000000', '18000000'], $this->procurementFields($again), '戻った画面が手で打った原価まで外した');
+    }
+
+    /** 変異 J3e: 編集画面でも、替え先の案件の自動の値だけを外し、手で打ち直した原価は残す */
+    public function test_the_returned_edit_screen_keeps_a_hand_typed_cost(): void
+    {
+        $current = $this->houseWithCost('RE-PRC-001', '勝山の家');
+        $other = $this->houseWithCost('RE-PRC-002', '石井の家', 25000000, '愛媛県松山市石井町5-5');
+        $contract = $this->contractOn($current);
+        $url = route('realestate.contracts.edit', $contract);
+        $stale = $this->fill($this->switchedEditForm($contract, $other), ['cost_amount' => '24000000']);
+        $this->buildingOn($other);
+
+        $html = $this->landed($this->submit($stale, $url));
+        $this->assertErrorItem($html, $this->refusalFor('建売物件「HS-001 平井 建売 1」'));
+
+        $again = $this->browserForm($html, $this->editNeedle($contract), 'contractEditForm');
+        $this->assertSame(['', '', '', '24000000', '18000000'], $this->procurementFields($again), '戻った画面が手で打った原価まで外した');
+    }
 }
