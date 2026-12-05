@@ -166,7 +166,8 @@ final class ProcurementLotClaims
 
     /**
      * 区画の無い仕入れ案件に「売れたことにするもの」（不動産の契約・契約のある建売・契約以降の注文住宅）があるか。
-     * 区画の有無は見ない（呼ぶ側が区画の無い案件でだけ使う）。$except 自身は数えない。
+     * 区画のある案件ではいつも false（procurementTakers() が区画のある案件を外す。区画のある土地のステータスは
+     * ReProcurement::syncStatusFromLots() が決める）。$except 自身は数えない。
      */
     public static function hasSoldTaker(int $procurementId, ReContract|HsProperty|HsCustomOrder|null $except = null): bool
     {
