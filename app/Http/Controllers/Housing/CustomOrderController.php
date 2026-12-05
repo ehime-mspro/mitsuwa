@@ -84,8 +84,10 @@ class CustomOrderController extends Controller
         // 入力エラーで戻った画面は、選んでいた区画の分譲地と区画の一覧をサーバで描く（H2）
         $lotSelection = ProjectLotClaims::housingSelection(old('re_project_lot_id'), null);
         // 土地の区画も同じ（決めたこと 8）。一覧に無くなった区画（取られた区画で断られた）は選ばず、その按分も出さない（Ruling 11）
-        $procurementLotSelection = HousingProcurementLots::initialSelection(old('re_procurement_id'), old('re_procurement_lot_id'), null);
-        $computedLandCost = $this->computedLandCost(null, $lotSelection['lotId'], $procurementLotSelection['lotId']);
+        // 選んでいた仕入れ案件が選択肢に無ければ（取られて外れた）選ばず、その土地原価も出さない
+        $procurementLotSelection = HousingProcurementLots::initialSelection(
+            HousingProcurementLots::listedId(old('re_procurement_id'), array_column($procurementsForJs, 'id')), old('re_procurement_lot_id'), null);
+        $computedLandCost = $this->computedLandCost(null, $lotSelection['lotId'], $procurementLotSelection['procurementId'], $procurementLotSelection['lotId']);
 
         return view('housing.custom-orders.create', compact('projectsForJs', 'procurementsForJs', 'defaultTaxRate', 'buyers', 'lotSelection', 'procurementLotSelection', 'computedLandCost'));
     }
@@ -182,8 +184,9 @@ class CustomOrderController extends Controller
         $lotSelection = ProjectLotClaims::housingSelection(old('re_project_lot_id', $customOrder->re_project_lot_id), $customOrder);
         // 土地の区画も同じ（今の区画は、あとでほかに取られていても残す。決めたこと 4・8。一覧に無い区画は選ばない。Ruling 11）
         $procurementLotSelection = HousingProcurementLots::initialSelection(
-            old('re_procurement_id', $customOrder->re_procurement_id), old('re_procurement_lot_id', $customOrder->re_procurement_lot_id), $customOrder);
-        $computedLandCost = $this->computedLandCost($customOrder, $lotSelection['lotId'], $procurementLotSelection['lotId']);
+            HousingProcurementLots::listedId(old('re_procurement_id', $customOrder->re_procurement_id), array_column($procurementsForJs, 'id')),
+            old('re_procurement_lot_id', $customOrder->re_procurement_lot_id), $customOrder);
+        $computedLandCost = $this->computedLandCost($customOrder, $lotSelection['lotId'], $procurementLotSelection['procurementId'], $procurementLotSelection['lotId']);
 
         $buyers = Buyer::selectableForHousing($customOrder->customer_id);
 
@@ -594,15 +597,16 @@ class CustomOrderController extends Controller
     /**
      * 画面に出す「今の紐付け先から計算した土地原価」（入力エラーで戻った画面は選んでいた紐付け先。判断待ち ⑤）。
      * $projectLotId は分譲地の区画の選択の初めの値（ProjectLotClaims::housingSelection() の lotId。一覧に無い区画からは計算しない）。
+     * $procurementId は仕入れ案件の選択の初めの値（HousingProcurementLots::listedId() を通したもの。選択肢に無い案件からは計算しない）。
      * $procurementLotId は区画の選択の初めの値（HousingProcurementLots::initialSelection() の lotId。区画の選択肢に無くなった区画は
      * 渡さない＝その区画の按分を出さない。Ruling 11）
      */
-    private function computedLandCost(?HsCustomOrder $order, ?int $projectLotId, ?int $procurementLotId): ?int
+    private function computedLandCost(?HsCustomOrder $order, ?int $projectLotId, ?int $procurementId, ?int $procurementLotId): ?int
     {
         $type = old('land_source_type', $order?->land_source_type?->value);
 
         return HousingLandCost::forLink(is_string($type) ? $type : null,
-            $projectLotId, old('re_procurement_id', $order?->re_procurement_id), $procurementLotId);
+            $projectLotId, $procurementId, $procurementLotId);
     }
 
     /**

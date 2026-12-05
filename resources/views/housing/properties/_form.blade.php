@@ -244,7 +244,7 @@ function housingPropertyForm() {
         // 選んでいる区画の分譲地と区画の一覧はサーバが描く（入力エラーで戻った画面・編集画面。空から始めると今の区画が選べない。H1 / H2）
         selectedProjectId: {{ \Illuminate\Support\Js::from($initialProjectId) }},
         selectedLotId: {{ \Illuminate\Support\Js::from($lotSelection['lotId']) }},
-        selectedProcurementId: {{ \Illuminate\Support\Js::from(old('re_procurement_id', $p?->re_procurement_id)) }},
+        selectedProcurementId: {{ \Illuminate\Support\Js::from($procurementLotSelection['procurementId']) }},
         // 土地の区画（区画の一覧はサーバが描く。入力エラーで戻った画面・編集画面。決めたこと 8）
         selectedProcurementLotId: {{ \Illuminate\Support\Js::from($initialProcurementLotId) }},
         postalCode: {{ \Illuminate\Support\Js::from((string) old('postal_code', $p?->postal_code ?? '')) }},

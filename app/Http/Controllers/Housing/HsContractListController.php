@@ -332,8 +332,10 @@ class HsContractListController extends Controller
         $projectLotId = $projectLots->contains(fn (ReProjectLot $lot) => (string) $lot->id === $selectedLot) ? $selectedLot : '';
 
         // 土地の区画の選択の初めの値（入力エラーで戻ったら選んでいた区画。一覧に無い区画は選ばない。決めたこと 4・8・Ruling 11）
+        // 選んでいた仕入れ案件が選択肢に無ければ（取られて外れた）選ばない
         $procurementLotSelection = HousingProcurementLots::initialSelection(
-            old('re_procurement_id', $hsCustomOrder->re_procurement_id), old('re_procurement_lot_id', $hsCustomOrder->re_procurement_lot_id), $hsCustomOrder);
+            HousingProcurementLots::listedId(old('re_procurement_id', $hsCustomOrder->re_procurement_id), $procurements->pluck('id')->all()),
+            old('re_procurement_lot_id', $hsCustomOrder->re_procurement_lot_id), $hsCustomOrder);
 
         // 手動 OFF の表示に使う「保存済みの紐付け先から計算した土地原価」（判断待ち ⑤。紐付け先を変えたら画面は金額を出さない）
         $computedLandCost = HousingLandCost::forLink($hsCustomOrder->land_source_type?->value, $hsCustomOrder->re_project_lot_id,

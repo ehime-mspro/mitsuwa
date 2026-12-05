@@ -134,6 +134,20 @@ final class HousingProcurementLots
         return ['procurementId' => $procurement->id, 'lots' => $lots, 'lotId' => $listed ? $chosen : null];
     }
 
+    /**
+     * 入力エラーで戻った画面・編集画面が選んだままにする仕入れ案件の id: 仕入れ案件の選択肢（$listedIds）にある id か null。
+     * 取られて選択肢から外れた案件（断られて戻った画面）を選んだままにしない（x-model の値が選択肢に無い形にしない。Top trap #3）。
+     * 番号は入力チェックの integer の規則と同じ読み方（IntegerRuleId）。
+     *
+     * @param  array<int, mixed>  $listedIds
+     */
+    public static function listedId(mixed $procurementId, array $listedIds): ?int
+    {
+        $id = IntegerRuleId::read($procurementId);
+
+        return $id !== null && in_array($id, array_map('intval', $listedIds), true) ? $id : null;
+    }
+
     /** int と数字だけの文字を id に（それ以外・空は null） */
     private static function digits(mixed $value): ?int
     {

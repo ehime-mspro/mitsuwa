@@ -335,7 +335,7 @@ function customOrderForm() {
         // 選んでいる区画の分譲地と区画の一覧はサーバが描く（入力エラーで戻った画面・編集画面。空から始めると今の区画が選べない。H1 / H2）
         selectedProjectId: {{ \Illuminate\Support\Js::from($initialProjectId) }},
         selectedLotId: {{ \Illuminate\Support\Js::from($lotSelection['lotId']) }},
-        selectedProcurementId: {{ \Illuminate\Support\Js::from(old('re_procurement_id', $o?->re_procurement_id)) }},
+        selectedProcurementId: {{ \Illuminate\Support\Js::from($procurementLotSelection['procurementId']) }},
         // 土地の区画（区画の一覧はサーバが描く。入力エラーで戻った画面・編集画面。決めたこと 8）
         selectedProcurementLotId: {{ \Illuminate\Support\Js::from($initialProcurementLotId) }},
         // 区画の無い保存済みの注文住宅の仕入れ案件（空でなければ、その仕入れ案件のまま区画を選ばずに保存できる。Review Focus 4）

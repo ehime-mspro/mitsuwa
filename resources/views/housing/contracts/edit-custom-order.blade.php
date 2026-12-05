@@ -321,7 +321,8 @@
     $isLandCostManualValue = (bool) old('is_land_cost_manual', $hsCustomOrder->is_land_cost_manual);
     // 分譲地の区画の選択の初めの値（コントローラが決める。ほかに取られて一覧に無い区画は選ばない）
     $reProjectLotIdValue = $projectLotId;
-    $reProcurementIdValue = old('re_procurement_id', $hsCustomOrder->re_procurement_id);
+    // 仕入れ案件の選択の初めの値（コントローラが決める。ほかに取られて選択肢に無い案件は選ばない）
+    $reProcurementIdValue = $procurementLotSelection['procurementId'];
     // 土地の区画（コントローラが作る。区画の一覧はサーバが描く。一覧に無い区画は選ばない。決めたこと 8・Ruling 11）
     $reProcurementLotIdValue = (string) ($procurementLotSelection['lotId'] ?? '');
     $initialProcurementLots = $procurementLotSelection['lots'];
