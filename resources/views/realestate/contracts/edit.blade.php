@@ -300,6 +300,10 @@ function contractEditForm() {
         // 初めの値は、入力エラーで戻った画面・編集画面で選んでいる区画の値（一覧に無くなった区画の値も。サーバが渡す。I2）
         autoLandAmount: @json($procurementLotAuto['land']),
         autoCostAmount: @json($procurementLotAuto['cost']),
+        // 仕入れ案件の選択肢の id（文字。今の案件は残る）と、選んでいる案件が自動で入れた値（物件名・所在地・区画の無い案件の原価。文字か null）。
+        // 替えた案件が選択肢に無い（ほかに使われて断られて戻った画面）とき、init() が案件を外し、この値のままの欄を空にする（今の案件へは戻さない）
+        procurementIds: @json($procurementIds),
+        autoProcurement: @json($procurementAuto),
         grossProfit: null,
         profitRate: null,
         lotsData: @json($lots ?? []),
@@ -503,12 +507,23 @@ function contractEditForm() {
                     self.costAmount = data.per_lot_cost; self.calcProfit(); });
         },
 
+        // 選んでいる仕入れ案件が選択肢に無ければ外し、その案件が自動で入れた値のままの欄（物件名・所在地・原価）を空にする（手で打った値は残す）
+        dropUnlistedProcurement: function() {
+            if (this.procurementId === '' || this.procurementIds.indexOf(String(this.procurementId)) !== -1) { return; }
+            this.procurementId = '';
+            if (this.autoProcurement.name !== null && String(this.propertyName) === this.autoProcurement.name) { this.propertyName = ''; }
+            if (this.autoProcurement.address !== null && String(this.addressVal) === this.autoProcurement.address) { this.addressVal = ''; }
+            if (this.autoProcurement.cost !== null && String(this.costAmount) === this.autoProcurement.cost) { this.costAmount = ''; }
+        },
+
         init: function() {
             // 分譲地の区画は、一覧に無い（取られた）区画を選ばない（断られて戻った画面。保存済みの区画は一覧に残るので、そのまま開いたときは外さない。
             // 編集画面は区画を選んでも金額を入れないので、金額は触らない）
             if (this.lotId !== '' && !this.lotsData.some(function(l) { return String(l.id) === String(this.lotId); }, this)) {
                 this.lotId = '';
             }
+            // 選択肢に無い仕入れ案件は選ばない（替えた案件が建売・注文住宅などに使われて断られて戻った画面）。その案件が自動で入れた値のままの欄も空にする
+            this.dropUnlistedProcurement();
             // 一覧に無い区画は選ばない（取られた区画で断られて戻った画面・古い画面で区画を替えて断られた編集。建売・注文住宅と同じ。
             // Ruling 11・14）。その区画が自動で入れた値のままの欄も空にする（値はサーバが autoLandAmount・autoCostAmount で渡す。I2）。
             // ⚠ 保存済みの区画は一覧に残る（今の区画は選べる）ので、そのまま開いたときは何も外さない

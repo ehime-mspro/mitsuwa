@@ -58,7 +58,7 @@
                             <option value="{{ $p->id }}">{{ $p->procurement_code }} {{ $p->property_name }}</option>
                         @endforeach
                     </select>
-                    <div class="fg-note">※ ステータスが「販売中」で、契約の無い案件と、空いている区画のある土地を表示</div>
+                    <div class="fg-note">※ ステータスが「販売中」で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地を表示</div>
                 </div>
 
                 {{-- 土地の区画（選んだ土地に選べる区画があるときだけ出す。x-show の要素に :style は併用しない）。
@@ -454,6 +454,10 @@ function contractForm() {
         // 初めの値は、入力エラーで戻った画面・編集画面で選んでいる区画の値（一覧に無くなった区画の値も。サーバが渡す。I2）
         autoLandAmount: @json($procurementLotAuto['land']),
         autoCostAmount: @json($procurementLotAuto['cost']),
+        // 仕入れ案件の選択肢の id（文字）と、入力エラーで戻った画面で選んでいた案件が自動で入れた値（物件名・所在地・区画の無い案件の原価。文字か null）。
+        // 選んでいた案件が選択肢に無い（ほかに使われた）とき、init() が案件を外し、この値のままの欄を空にする
+        procurementIds: @json($procurementIds),
+        autoProcurement: @json($procurementAuto),
         grossProfit: null,
         profitRate: null,
         procCost: null,
@@ -732,6 +736,15 @@ function contractForm() {
             }
         },
 
+        // 選んでいる仕入れ案件が選択肢に無ければ外し、その案件が自動で入れた値のままの欄（物件名・所在地・原価）を空にする（手で打った値は残す）
+        dropUnlistedProcurement: function() {
+            if (this.procurementId === '' || this.procurementIds.indexOf(String(this.procurementId)) !== -1) { return; }
+            this.procurementId = '';
+            if (this.autoProcurement.name !== null && String(this.propertyName) === this.autoProcurement.name) { this.propertyName = ''; }
+            if (this.autoProcurement.address !== null && String(this.addressVal) === this.autoProcurement.address) { this.addressVal = ''; }
+            if (this.autoProcurement.cost !== null && String(this.costAmount) === this.autoProcurement.cost) { this.costAmount = ''; }
+        },
+
         init: function() {
             // 分譲地の区画も、一覧に無い区画（取られた区画で断られて戻った画面）は選ばず、
             // その区画が自動で入れた土地の契約額のままの欄は空にする（手で打った値と原価は残す）
@@ -739,6 +752,8 @@ function contractForm() {
                 this.lotId = '';
                 if (this.autoProjectLotLand !== null && String(this.amountLand) === this.autoProjectLotLand) { this.amountLand = ''; }
             }
+            // 選択肢に無い仕入れ案件は選ばない（建売・注文住宅などに使われて断られて戻った画面）。その案件が自動で入れた値のままの欄も空にする
+            this.dropUnlistedProcurement();
             // 一覧に無い区画は選ばない（取られた区画で断られて戻った画面。建売・注文住宅と同じ。Ruling 11・14）。
             // その区画が自動で入れた値のままの欄も空にする（値はサーバが autoLandAmount・autoCostAmount で渡す。I2）
             if (this.procurementLotId !== '' && !this.selectedLot()) {

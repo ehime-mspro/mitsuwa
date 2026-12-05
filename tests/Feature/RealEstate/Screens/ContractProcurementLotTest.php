@@ -30,7 +30,7 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
     use ExpectsSaveFailure;
     use FailsImportWrites;
 
-    private const NOTE = '※ ステータスが「販売中」で、契約の無い案件と、空いている区画のある土地を表示';
+    private const NOTE = '※ ステータスが「販売中」で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地を表示';
 
     private const LEGACY_NOTICE = '区画を選ばずに保存すると、今のまま（区画なし）で保存します。';
 

@@ -138,7 +138,8 @@ class ReContractController extends Controller
      */
     public function create(Request $request)
     {
-        // 販売中で、契約の無い案件と、空いている区画のある土地（契約のある案件が販売中に戻っていても、2 件目の契約を作らせない。Bug #139）
+        // 販売中で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地（契約のある案件が販売中に戻っていても、
+        // 2 件目の契約を作らせない。Bug #139・設計書 2026-12-04-landless-procurement-claims §2）
         [$procurements, $procurementLotOptions] = $this->procurementChoices(null);
 
         // 建物欄を出すかは「紐づく仕入れ案件の物件種別」で決まる（設計書 §4.2）。
@@ -167,8 +168,14 @@ class ReContractController extends Controller
         // 入力エラーで戻った画面で選んでいた土地の区画が自動で入れる値（一覧に無くなった区画も。画面の JS が外す。I1・I2）
         $procurementLotAuto = $this->procurementLotAuto(old('procurement_id'), old('procurement_lot_id'));
 
+        // 入力エラーで戻った画面で選んでいた仕入れ案件が選択肢に無い（ほかに使われた）とき、画面の JS が案件を外し、
+        // その案件が自動で入れた値のままの欄を空にする（選択肢の id と、その案件の値。Bug #26: ここで組んで単一変数で渡す）
+        $procurementIds = $this->procurementIdsOf($procurements);
+        $procurementAuto = $this->procurementAuto(old('procurement_id'));
+
         return view('realestate.contracts.create', compact(
-            'procurements', 'projects', 'buyers', 'staffUsers', 'procurementLandOnly', 'procurementLotOptions', 'lots', 'procurementLotAuto', 'projectLotPrice'
+            'procurements', 'projects', 'buyers', 'staffUsers', 'procurementLandOnly', 'procurementLotOptions', 'lots', 'procurementLotAuto', 'projectLotPrice',
+            'procurementIds', 'procurementAuto'
         ));
     }
 
@@ -299,7 +306,7 @@ class ReContractController extends Controller
     {
         $contract->load(['procurement', 'project', 'lot', 'buyer', 'staff']);
 
-        // 販売中で、契約の無い案件と、空いている区画のある土地（+ 現在選択中の案件も含む。Bug #139）。
+        // 販売中で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地（+ 現在選択中の案件も含む。Bug #139）。
         // 区画の選択肢は取られていない区画と、この契約の区画
         [$procurements, $procurementLotOptions] = $this->procurementChoices($contract);
 
@@ -333,9 +340,13 @@ class ReContractController extends Controller
             old('procurement_lot_id', $contract->procurement_lot_id),
         );
 
+        // 入力エラーで戻った画面で選んでいた（替えた）仕入れ案件が選択肢に無いとき、画面の JS が案件を外して自動の値を空にする（create と同じ）
+        $procurementIds = $this->procurementIdsOf($procurements);
+        $procurementAuto = $this->procurementAuto(old('procurement_id', $contract->procurement_id));
+
         return view('realestate.contracts.edit', compact(
             'contract', 'procurements', 'projects', 'lots', 'buyers', 'staffUsers', 'procurementLandOnly', 'procurementLotOptions',
-            'legacyLotlessProcurementId', 'procurementLotAuto'
+            'legacyLotlessProcurementId', 'procurementLotAuto', 'procurementIds', 'procurementAuto'
         ));
     }
 
@@ -430,9 +441,9 @@ class ReContractController extends Controller
 
             $contract->delete();
 
-            // 仕入れ案件の場合: 区画の契約はその区画を販売中に戻して仕入れ案件を区画から集約し、
-            // 区画の無い契約は今どおり販売中に戻す（区画のある土地の区画の無い契約＝#21 は、区画を動かさず集約するだけ）。
-            // 区画の無い案件は 1 仕入れ案件 = 1 契約の前提のため、他契約の有無は確認しない
+            // 仕入れ案件の場合: 区画の契約はその区画を販売中に戻して仕入れ案件を区画から集約する。
+            // 区画の無い契約は settleFromTakers() が決める（ほかに売れた取り手＝契約・契約のある建売・契約以降の注文住宅が
+            // 残っていれば販売済、無ければ販売中。区画のある土地の区画の無い契約＝#21 は、区画を動かさず集約するだけ）
             if ($procurementId !== null) {
                 if ($lotId !== null) {
                     ReProcurementLot::markOnSale($lotId);
@@ -513,12 +524,7 @@ class ReContractController extends Controller
      */
     public function getProcurementCost(ReProcurement $procurement)
     {
-        $procurement->load('costs');
-
-        $costsTotal = 0;
-        foreach ($procurement->costs as $cost) {
-            $costsTotal += $cost->actual_amount ?? $cost->estimated_amount;
-        }
+        $costsTotal = $this->procurementCostAmount($procurement->load('costs'));
 
         return response()->json([
             'property_name'  => $procurement->property_name,
@@ -669,9 +675,7 @@ class ReContractController extends Controller
     {
         $candidates = ReProcurement::with(['lots', 'costs'])
             ->where(function ($q) use ($current) {
-                $q->where(fn ($selling) => $selling
-                    ->where('status', ProcurementStatus::Selling->value)
-                    ->where(fn ($free) => $free->has('lots')->orWhereDoesntHave('contracts')));
+                $q->where('status', ProcurementStatus::Selling->value);
                 if ($current?->procurement_id) {
                     $q->orWhere('id', $current->procurement_id);
                 }
@@ -699,11 +703,20 @@ class ReContractController extends Controller
             ])->values()->all();
         }
 
-        // 全区画が取られた土地は出さない（今の案件は、選べる区画が無くても選んだままにできるように残す）
+        // 区画の無い案件は、契約・建売（契約の前から）・契約以降の注文住宅に使われていれば出さない（見積りの注文住宅は使っていない。
+        // 判定は ProcurementLotClaims の 1 か所。設計書 2026-12-04-landless-procurement-claims §2）
+        $takenLotless = ProcurementLotClaims::takenProcurementIds(
+            $candidates->filter(fn (ReProcurement $p) => $p->lots->isEmpty())->pluck('id')->all(),
+            $current,
+        );
+        $currentId = (int) $current?->procurement_id;
+
+        // 全区画が取られた土地と、使われた区画の無い案件は出さない（今の案件は、選べる区画が無くても・ほかにも使われていても残す＝
+        // 選択欄から消さず、そのまま保存できるように。Bug #130）
         $procurements = $candidates
-            ->reject(fn (ReProcurement $p) => $p->lots->isNotEmpty()
-                && ! isset($options[(string) $p->id])
-                && (int) $p->id !== (int) $current?->procurement_id)
+            ->reject(fn (ReProcurement $p) => (int) $p->id !== $currentId && ($p->lots->isNotEmpty()
+                ? ! isset($options[(string) $p->id])
+                : in_array((int) $p->id, $takenLotless, true)))
             ->values();
 
         return [$procurements, $options];
@@ -744,6 +757,54 @@ class ReContractController extends Controller
         }
 
         return is_string($value) && $value !== '' && ctype_digit($value) ? (int) $value : null;
+    }
+
+    /**
+     * 仕入れ案件の選択肢の id（文字）。入力エラーで戻った画面の JS が、選んでいた案件が選択肢に残っているかを見る
+     *
+     * @param  Collection<int, ReProcurement>  $procurements
+     * @return list<string>
+     */
+    private function procurementIdsOf(Collection $procurements): array
+    {
+        return $procurements->map(fn (ReProcurement $p) => (string) $p->id)->values()->all();
+    }
+
+    /**
+     * 選んでいる仕入れ案件（入力エラーで戻った画面・編集画面）が、選んだときに自動で入れる値（文字か null）。
+     * 物件名・所在地と、区画の無い案件の原価（区画のある土地の原価は区画が決めるので null。区画の値は procurementLotAuto() が渡す）。
+     * 画面の JS は、その案件が選択肢に無い（ほかに使われた）とき案件を外し、この値のままの欄を空にする（手で打った値は残す）。
+     * 案件が無ければ（空・手で組んだ送信）どれも null。
+     *
+     * @return array{name: ?string, address: ?string, cost: ?string}
+     */
+    private function procurementAuto(mixed $procurementId): array
+    {
+        $id = $this->idOf($procurementId);
+        $procurement = $id === null ? null : ReProcurement::with(['lots', 'costs'])->find($id);
+        if ($procurement === null) {
+            return ['name' => null, 'address' => null, 'cost' => null];
+        }
+
+        return [
+            'name'    => $procurement->property_name,
+            'address' => $procurement->address,
+            'cost'    => $procurement->lots->isEmpty() ? (string) $this->procurementCostAmount($procurement) : null,
+        ];
+    }
+
+    /**
+     * 仕入れ案件の原価（原価の行の確定額か見込み額の合計）。原価の API（getProcurementCost() の cost_amount）と同じ値。
+     * 物件購入費は ReProcurement::syncPropertyPurchaseCost() で原価の行に入るので、合計に含まれる（二重に足さない）
+     */
+    private function procurementCostAmount(ReProcurement $procurement): int
+    {
+        $total = 0;
+        foreach ($procurement->costs as $cost) {
+            $total += $cost->actual_amount ?? $cost->estimated_amount;
+        }
+
+        return (int) $total;
     }
 
     /**
@@ -946,6 +1007,12 @@ class ReContractController extends Controller
             $refusal = ProcurementLotClaims::refusal($request->input('procurement_lot_id'), $current, false);
             if ($refusal !== null) {
                 $validator->errors()->add('procurement_lot_id', $refusal);
+            }
+            // 区画の無い案件は、建売・注文住宅に使われていれば断る（不動産の契約に使われている案件は上の unique が先に断るので、
+            // ここには来ない＝今の 2 件目の文だけを出す。Review Focus 4）。今の案件のままの保存は、ほかにも使われていても断らない（Bug #130）
+            $procurementRefusal = ProcurementLotClaims::procurementRefusal($request->input('procurement_id'), $current, false);
+            if ($procurementRefusal !== null) {
+                $validator->errors()->add('procurement_id', $procurementRefusal);
             }
         })->validate();
 
