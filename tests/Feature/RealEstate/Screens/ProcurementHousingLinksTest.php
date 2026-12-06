@@ -147,6 +147,7 @@ class ProcurementHousingLinksTest extends RealEstateScreenTestCase
         $this->buildingOn($other, ['property_code' => 'HS-002']);
         // 土地元をお客様の土地に替えたのに、仕入れ案件の番号が残った古い行
         $this->buildingOn($procurement, ['property_code' => 'HS-003', 'land_source_type' => 'customer_land']);
+        $this->orderOn($procurement, 'estimation', ['order_code' => 'CO-003', 'land_source_type' => 'customer_land']);
         $this->orderOn($other, 'estimation', ['order_code' => 'CO-009']);
 
         $card = $this->card($this->show($procurement));
@@ -231,7 +232,34 @@ class ProcurementHousingLinksTest extends RealEstateScreenTestCase
         ];
     }
 
-    /** 建売が増えても、建売の契約と区画を行ごとに問い合わせない */
+    /**
+     * 並びは id の順を SQL で決める（テストの SQLite は指定しなくても id の順に返すので、
+     * 並びを見るだけでは orderBy を外しても緑になる。Bug #70 の追記と同じ）
+     */
+    public function test_rows_are_queried_in_id_order(): void
+    {
+        $procurement = $this->procurement();
+        $this->buildingOn($procurement);
+        $this->orderOn($procurement, 'estimation');
+
+        $sql = [];
+        DB::listen(function ($query) use (&$sql) {
+            $sql[] = $query->sql;
+        });
+        $this->assertNotNull($this->card($this->show($procurement)), 'カード「建売・注文住宅」が無い');
+
+        foreach (['hs_properties', 'hs_custom_orders'] as $table) {
+            $rows = array_values(array_filter($sql, fn ($q) => str_contains(
+                $q, "from \"{$table}\" where \"{$table}\".\"re_procurement_id\" = ? and \"{$table}\".\"re_procurement_id\" is not null and \"land_source_type\" = ?"
+            )));
+            $this->assertNotEmpty($rows, "{$table} を土地元の種別で引く問い合わせが無い");
+            foreach ($rows as $q) {
+                $this->assertStringEndsWith('order by "id" asc', $q, "{$table} の並びが id の順に決まっていない");
+            }
+        }
+    }
+
+    /** 建売・注文住宅が増えても、建売の契約と区画を行ごとに問い合わせない */
     public function test_rows_do_not_query_per_row(): void
     {
         $count = function (int $houses): array {
@@ -241,6 +269,10 @@ class ProcurementHousingLinksTest extends RealEstateScreenTestCase
                 $this->buildingContract($this->buildingOn($procurement, [
                     'property_code' => sprintf('HS-%d%02d', $houses, $i), 're_procurement_lot_id' => $lot->id,
                 ]));
+                // 見積りの注文住宅は区画を取らないので、建売と同じ区画に付けられる
+                $this->orderOn($procurement, 'estimation', [
+                    'order_code' => sprintf('CO-%d%02d', $houses, $i), 're_procurement_lot_id' => $lot->id,
+                ]);
             }
             $sql = [];
             DB::listen(function ($query) use (&$sql) {
@@ -249,7 +281,7 @@ class ProcurementHousingLinksTest extends RealEstateScreenTestCase
             $card = $this->card($this->show($procurement));
             DB::flushQueryLog();
             $this->assertNotNull($card, 'カード「建売・注文住宅」が無い');
-            $this->assertCount($houses, $this->rows($card));
+            $this->assertCount($houses * 2, $this->rows($card));
 
             return [
                 'hs_contracts' => count(array_filter($sql, fn ($q) => str_contains($q, 'from "hs_contracts"'))),
@@ -261,6 +293,6 @@ class ProcurementHousingLinksTest extends RealEstateScreenTestCase
         $three = $count(3);
 
         $this->assertSame($one['hs_contracts'], $three['hs_contracts'], '建売の契約を建売ごとに問い合わせている');
-        $this->assertSame($one['re_procurement_lots'], $three['re_procurement_lots'], '区画を建売ごとに問い合わせている');
+        $this->assertSame($one['re_procurement_lots'], $three['re_procurement_lots'], '区画を建売・注文住宅ごとに問い合わせている');
     }
 }
