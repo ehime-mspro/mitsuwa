@@ -8679,8 +8679,9 @@ Bug #158 のあとに残った見えにくさを、利用者の選択（2026-12-
 | 1 手元 | main repo | 13.x で作業ツリーは空・`vendor/bin/phpunit` は無い ／ 本番へ出るアプリのファイルは 6 本（`ProcurementController.php`・`ReProcurement.php`・`ProcurementLotClaims.php`・`_deletion_blockers.blade.php`・新規 `_housing_links.blade.php`・`show.blade.php`） |
 | 2 `./deploy.sh` | 2026-12-07 に終了 | exit 0・6 段すべて。送ったアプリのファイルは 6 本だけとビルド（CSS・JS の名前は前と同じ `app-o1yvrcrl.css`・`app-NiVQbl_Q.js`・旧バンドルの削除 0 件）。部品の名簿の作り直しと 3 つのキャッシュとも成功 |
 | 3 外からの確かめ（ログインしない・送らない） | ログイン画面・仕入れ案件の詳細 | ログイン画面 200 ／ 仕入れ案件の詳細はログイン画面へ 302 |
+| 4 本番の読み取り（反映のあと・読むだけ。利用者の指示「本番の読み取りを流してください」） | md5・構文・ビュー・記録・キャッシュ・ビルド・新しいメソッド | 6 本とも手元（`adab5e0f`）と **md5 が一致**・PHP 3 本の `php -l` で構文エラーなし ／ コンパイル済みビュー **331 本 / INVALID 0**（手元の 330 本＋本番に残る `components/app-layout`）・新しいカードの見出しを含むコンパイル済みビュー 1 本・削除の枠の行の `wrap-anywhere` を含むもの 1 本 ／ `laravel.log` は Nov 18 01:45（3333 行）のまま＝反映のあとのエラー 0 件（tinker を動かしたあとも）／ `bootstrap/cache` は 12/7 08:45 に作り直し（`config.php`・`routes-v7.php` 600、名簿 2 つ 700）／ build はアプリ側・公開側とも前と同じ 2 本 ／ `vendor/bin/phpunit` は無い ／ 本番の PHP 8.3 で `landSourceProperties()`・`landSourceCustomOrders()`・`procurementInUseMessage()` がある |
 
-⚠ ssh での本番の読み取り（md5・コンパイル済みビューの lint・`laravel.log`）と、ログインした画面での確認はしていない（どちらも利用者の一言の承認が要る）。
+⚠ ログインした画面での確認はしていない（利用者の一言の承認が要る）。
 
 ## バックログ完了状況
 
