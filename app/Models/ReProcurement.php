@@ -115,6 +115,25 @@ class ReProcurement extends Model
         return $this->hasMany(ReProcurementLot::class, 'procurement_id')->orderBy('lot_number');
     }
 
+    /**
+     * この仕入れ案件を土地元にしている建売物件（id の順）。
+     * 土地元の種別も見る（ProcurementLotClaims の取り手の数え方と同じ。種別を替えたのに番号が残った古い行を数えない）。
+     */
+    public function landSourceProperties(): HasMany
+    {
+        return $this->hasMany(HsProperty::class, 're_procurement_id')
+            ->where('land_source_type', HousingLandSourceType::Procurement->value)
+            ->orderBy('id');
+    }
+
+    /** この仕入れ案件を土地元にしている注文住宅（全部のステータス・id の順）。条件は landSourceProperties() と同じ */
+    public function landSourceCustomOrders(): HasMany
+    {
+        return $this->hasMany(HsCustomOrder::class, 're_procurement_id')
+            ->where('land_source_type', HousingLandSourceType::Procurement->value)
+            ->orderBy('id');
+    }
+
     /** 全区画の販売価格の合計（ReProject と同じ名前） */
     public function getLotSellingPriceTotal(): int
     {

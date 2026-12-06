@@ -17,6 +17,7 @@ use App\Services\RealEstate\ProcurementToProjectConverter;
 use App\Services\RealEstate\ProcurementListRow;
 use App\Services\RealEstate\ProcurementListService;
 use App\Support\DeletionBlockers;
+use App\Support\ProcurementLotClaims;
 use App\Support\ProcurementLotLinks;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
@@ -226,14 +227,55 @@ class ProcurementController extends Controller
         // 「分譲地に変える」を押せない理由（変えられるなら null）。画面はこの値だけを見る（サービスを自分では呼ばない）
         $conversionRefusal = ProcurementToProjectConverter::refusal($procurement);
 
+        // この案件を土地元にしている建売・注文住宅（「建売・注文住宅」のカード。設計書 2026-12-06-procurement-housing-links）
+        // - $housingLinks: 表の行（建売が先・それぞれ id の順。1 件も無ければカードを出さない）
+        // - $procurementInUse: 区画の無い案件が取られているときの 1 行（ほかの登録画面で選べない理由。取られていなければ null）
+        $housingLinks     = $this->housingLinkRows($procurement);
+        $procurementInUse = $housingLinks === [] ? null : ProcurementLotClaims::procurementInUseMessage($procurement->id);
+
         return view('realestate.procurements.show', compact(
             'procurement', 'costItemsForJs', 'costsForJs', 'costGridItems', 'costGridCanDelete',
             'attachments', 'deletedAttachments',
             'costAliasMap', 'costSkipList', 'costSubtotalKws',
             'deletionBlockers', 'deletionBlockersSummary',
             'schedule', 'scheduleCanEdit',
-            'lots', 'lotBlockers', 'lotCreateDefaults', 'lotLinks', 'lotLinkFingerprint', 'conversionRefusal'
+            'lots', 'lotBlockers', 'lotCreateDefaults', 'lotLinks', 'lotLinkFingerprint', 'conversionRefusal',
+            'housingLinks', 'procurementInUse'
         ));
+    }
+
+    /**
+     * 「建売・注文住宅」のカードの行。建売の契約と区画は先読みする（行ごとに問い合わせない）。
+     *
+     * @return list<array{kind: string, name: string, url: string, lot: ?string, status_label: string, status_style: string, contract_date: ?string}>
+     */
+    private function housingLinkRows(ReProcurement $procurement): array
+    {
+        $rows = [];
+        foreach ($procurement->landSourceProperties()->with(['contract', 'procurementLot'])->get() as $property) {
+            $rows[] = [
+                'kind'          => '建売物件',
+                'name'          => $property->property_code . ' ' . $property->property_name,
+                'url'           => route('housing.properties.show', $property),
+                'lot'           => $property->procurementLot ? $property->procurementLot->lot_number . '号地' : null,
+                'status_label'  => $property->status->label(),
+                'status_style'  => $property->status->badgeStyle(),
+                'contract_date' => $property->contract?->contract_date?->format('Y/m/d'),
+            ];
+        }
+        foreach ($procurement->landSourceCustomOrders()->with('procurementLot')->get() as $order) {
+            $rows[] = [
+                'kind'          => '注文住宅',
+                'name'          => $order->order_code . ' ' . $order->order_name,
+                'url'           => route('housing.custom-orders.show', $order),
+                'lot'           => $order->procurementLot ? $order->procurementLot->lot_number . '号地' : null,
+                'status_label'  => $order->status->label(),
+                'status_style'  => $order->status->badgeStyle(),
+                'contract_date' => $order->contract_date?->format('Y/m/d'),
+            ];
+        }
+
+        return $rows;
     }
 
     /**

@@ -240,6 +240,9 @@
     </div>
     @endif
 
+    {{-- この案件を土地元にしている建売・注文住宅（無いときはカードごと出さない） --}}
+    @include('realestate.procurements._housing_links')
+
     {{-- 原価管理 --}}
     <div class="bg-white border border-gray-200 rounded-lg p-5 mb-5">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">

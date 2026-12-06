@@ -122,6 +122,9 @@ class VisibleTargetGateScanTest extends TestCase
         'realestate/procurements/_lot_section.blade.php' => [
             "<x-department-link department=\":\$item['department']\"> \$item['url']" => '同上（区画の表の「紐づいているもの」）',
         ],
+        'realestate/procurements/_housing_links.blade.php' => [
+            "<x-department-link department=\"housing\"> \$row['url']" => 'ProcurementController::housingLinkRows() が route() で組む建売・注文住宅の詳細（housing.properties.show・housing.custom-orders.show。役割の門は無く住宅事業の部署の門だけなので、部品が住宅事業で出し分ける。ProcurementHousingLinksTest が守る）',
+        ],
         'realestate/procurements/index.blade.php' => [
             '$row->lotsUrl' => 'ProcurementListRow が組む区画の画面（realestate.procurements.show#lot・realestate.projects.lots。画面と同じ不動産の門で、役割の門は無い）',
             '$row->showUrl' => 'ProcurementListRow が組む詳細（realestate.procurements.show・realestate.projects.show。同上）',

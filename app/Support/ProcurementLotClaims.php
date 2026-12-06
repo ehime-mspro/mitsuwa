@@ -39,6 +39,9 @@ final class ProcurementLotClaims
     /** 区画の無い仕入れ案件がほかに取られているときの断り（:taker は takerLabel() の形） */
     public const PROCUREMENT_TAKEN = 'この仕入れ案件は:takerに紐づいています。ほかの仕入れ案件を選んでください。';
 
+    /** 仕入れ案件の詳細の「建売・注文住宅」のカードに出す 1 行（:taker は takerLabel() の形） */
+    public const PROCUREMENT_IN_USE = 'この仕入れ案件は:takerに紐づいているため、ほかの契約・建売・注文住宅の登録画面では選べません。';
+
     /**
      * 指定した仕入れ案件の区画のうち、取られている区画の id（昇順）。$except 自身は数えない。
      *
@@ -134,6 +137,17 @@ final class ProcurementLotClaims
         }
 
         return $blockers[0]['label'] . '「' . $blockers[0]['items'][0]['name'] . '」';
+    }
+
+    /**
+     * 区画の無い仕入れ案件が取られているときの、詳細画面の 1 行（PROCUREMENT_IN_USE の文）。
+     * 取られていない・区画のある案件は null（procurementTakerLabel() と同じ判定）。
+     */
+    public static function procurementInUseMessage(int $procurementId): ?string
+    {
+        $taker = self::procurementTakerLabel($procurementId);
+
+        return $taker === null ? null : strtr(self::PROCUREMENT_IN_USE, [':taker' => $taker]);
     }
 
     /**
