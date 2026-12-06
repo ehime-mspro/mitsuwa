@@ -54,12 +54,25 @@ class LongUnbrokenValueWrapTest extends TestCase
     ];
 
     /**
-     * 部品が属性で受け取り、そのまま文字で出す利用者の値（部品のパス => [変数の名前 => 呼び出し側が渡すもの]）。
+     * 部品（@include で読む部分の画面も）が受け取り、そのまま文字で出す利用者の値（部品のパス => [変数の名前 => 呼び出し側が渡すもの]）。
      * FIELDS の名前は呼び出し側にしか無いので、部品の中では変数の名前で拾う（2026-10-08 の独立の点検で見つけた。
      * 修繕の詳細が説明の先頭 30 字を渡し、URL だと 375px で赤い枠から 32px はみ出していた）。
+     * 名前（name）は FIELDS に入れない（表の外で 354 か所。日本語の名前は文字の間で折り返す）。英数字だけの長い名前で
+     * はみ出すと分かった所だけを、ここに足す。
      */
     private const COMPONENT_VALUES = [
         'components/delete-confirm-modal.blade.php' => ['target' => '削除する対象の名前（修繕の説明の先頭 30 字など）'],
+        'realestate/_partials/_deletion_blockers.blade.php' => ['item' => '削除を止めている契約・建売・注文住宅の名前（$item[\'name\']。'
+            . '英数字だけの 47 字の名前で、仕入れ案件の詳細の main が 375px で 79px はみ出した。2026-12-06 に実ブラウザで実測）'],
+    ];
+
+    /**
+     * 判定に使わず、外側の要素で決める部品（タグの名前 => 理由）。
+     * 入れない人に出す <span> には呼び出し側の class が渡らないので、部品に付けた折り返しは入れない人に効かない。
+     * overflow-wrap は受け継がれるので、外側の要素に付ければ <a> と <span> のどちらにも効く。
+     */
+    private const DECIDED_BY_PARENT = [
+        'x-department-link' => '入れない人の <span> には呼び出し側の class・style を付けない（Bug #152 の決め）',
     ];
 
     private const VOID_ELEMENTS = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
@@ -150,9 +163,10 @@ class LongUnbrokenValueWrapTest extends TestCase
                 }
             }
 
+            $deciding = array_values(array_filter($stack, fn ($open) => ! isset(self::DECIDED_BY_PARENT[$open['name']])));
             $element = $isXText
                 ? ['name' => strtolower($ownTag[2][0]), 'attrs' => $ownTag[3][0]]
-                : (end($stack) ?: ['name' => '', 'attrs' => '']);
+                : (end($deciding) ?: ['name' => '', 'attrs' => '']);
             if (in_array($element['name'], self::NOT_RENDERED_AS_TEXT, true)) {
                 continue;
             }
@@ -360,6 +374,8 @@ class LongUnbrokenValueWrapTest extends TestCase
         $this->assertSame(['notes:div:wraps:out'], $this->describe('<div class="wrap-anywhere"><span>備考:</span> {{ $o->notes }}</div>'), '閉じた span を内側と数えている');
         $this->assertSame(['memo:div:wraps:out'], $this->describe('<div class="wrap-anywhere"><br><img src="x"><x-icon name="a" /> {{ $o->memo }}</div>'), '空要素・自分で閉じる部品を開いたままと数えている');
         $this->assertSame(['memo:div:wraps:out'], $this->describe('<div x-on:click="open = count > 0" class="wrap-anywhere">{{ $o->memo }}</div>'), '属性の中の > でタグを切っている');
+        $this->assertSame(['note:div:wraps:out'], $this->describe('<div class="wrap-anywhere">・<x-department-link department="housing" :href="$u" class="text-emerald-700">{{ $c->note }}</x-department-link></div>'), '部署をまたぐリンクの外側の要素で決めていない');
+        $this->assertSame(['note:div:no:out'], $this->describe('<div>・<x-department-link department="housing" :href="$u" class="wrap-anywhere">{{ $c->note }}</x-department-link></div>'), '部署をまたぐリンクの class を数えている（入れない人の <span> には渡らない）');
     }
 
     public function test_sample_wrapping_forms_are_recognized(): void
