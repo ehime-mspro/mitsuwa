@@ -139,6 +139,21 @@ class ProcurementHousingLinksTest extends RealEstateScreenTestCase
         $this->assertStringNotContainsString(self::NOT_SELECTABLE, $html);
     }
 
+    /** 注文住宅の行も、区画と契約日を注文住宅自身から出す（建売の行だけ見ると注文住宅側を空にしても緑） */
+    public function test_an_order_row_shows_its_lot_and_contract_date(): void
+    {
+        $procurement = $this->landProcurement();
+        $lot = $this->procurementLot($procurement, ['lot_number' => 3]);
+        $this->orderOn($procurement, 'contracted', ['re_procurement_lot_id' => $lot->id, 'contract_date' => '2026-10-15']);
+
+        $card = $this->card($this->show($procurement));
+
+        $this->assertNotNull($card, 'カード「建売・注文住宅」が無い');
+        $this->assertSame([
+            ['注文住宅', 'CO-001 大西邸', '3号地', '契約', '2026/10/15'],
+        ], $this->rows($card));
+    }
+
     public function test_only_housing_using_this_procurement_as_land_source_is_listed(): void
     {
         $procurement = $this->procurement();
