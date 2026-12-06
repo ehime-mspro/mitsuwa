@@ -152,3 +152,61 @@ git commit -m "feat: 仕入れ案件の詳細に土地元の建売・注文住�
   - 緑のまま通ったらテストを足してから当て直す
 - [ ] **Step 4: 実ブラウザ**（使い捨ての SQLite の写し＋`artisan serve`＋Playwright・作業場所でビルド）: 区画の無い中古戸建に建売 1 件・見積りの注文住宅 1 件 → カードと 1 行と注記 ／ 区画のある土地 → 号地 ／ 不動産だけの管理者 → 名前が文字だけ ／ 1440px・375px で `main` の横のはみ出し 0・1 行が枠の中・コンソールのエラー 0
 - [ ] **Step 5: 記録してコミット**（実測記録・BACKLOG。`docs: …` で）
+
+---
+
+## 実測記録（2026-12-06）
+
+### Task 1
+
+- 実装 `57ec2621`。`ProcurementHousingLinksTest`（8 メソッド・13 本）は、隠れるテストのほかは直す前に「`card()` が null」「文が無い」で赤を確かめてから書いた
+- Ruling（台帳）: `VisibleTargetGateScanTest` の `VARIABLE_TARGETS` に `_housing_links` の `$row['url']` を 1 行足した（変数の送り先は全件分類の決まり＝Bug #152。計画の変えるファイルに無かった）
+
+### Task 2
+
+**全件テスト**（`57ec2621`・PHP 8.3・`--display-phpunit-deprecations`）: `OK (6104 tests, 76301 assertions)`・警告と非推奨 0・4 分 33 秒・182.00 MB（着手前は 6091 本＝+13）
+
+**コンパイル済みビューの lint**: 330 本 / INVALID 0（329＋新しい部品 1）
+
+**変異**（実行役 scratchpad の `mut/mutate_phl.py`・`ProcurementHousingLinksTest` と `VisibleTargetGateScanTest` の 41 本で流した。どれも先にコミット → 置き換えがちょうど 1 回 → `git diff --stat` が空でない → 流す → `git checkout --` → `git status --porcelain` が空）
+
+1 回目（`57ec2621`・12 通り）は **3 つが緑のまま通った**:
+
+| ID | 変異 | 1 回目 | 穴の理由 |
+|---|---|---|---|
+| M1b | 注文住宅のリレーションの土地元の種別の条件を外す | 緑 | 土地元が仕入れ案件でない古い注文住宅をテストに置いていなかった |
+| M2a | 建売のリレーションの `orderBy('id')` を外す | 緑 | テストの SQLite は並びを指定しなくても id の順に返す（Bug #70 の追記と同じ） |
+| M3b | 注文住宅の区画を先読みしない | 緑 | 問い合わせを数えるテストに注文住宅がいなかった |
+
+→ テストを足して（`22af3920`）当て直した: `test_only_…` に土地元がお客様の土地の注文住宅 CO-003 を置く ／ 新しい `test_rows_are_queried_in_id_order`（流れた SQL が `order by "id" asc` で終わることを 2 つの表で見る）／ `test_rows_do_not_query_per_row` で区画ごとに見積りの注文住宅も作る。あわせて注文住宅の `orderBy` を外す M2c を足した。
+
+2 回目（`22af3920`・14 通り）は **すべて期待どおり**（穴 0・等価 0）:
+
+| ID | 変異 | 落ちたテスト（理由） |
+|---|---|---|
+| C0 | カナリア: 注記の文を変える | `test_rows_show_…`（カードの中に注記が無い） |
+| M1a | 建売のリレーションの土地元の種別の条件を外す | `test_only_…`（行が違う）・`test_rows_are_queried_in_id_order`（建売を土地元の種別で引く問い合わせが無い） |
+| M1b | 注文住宅の同じ条件を外す | `test_only_…`・`test_rows_are_queried_in_id_order`（注文住宅の問い合わせが無い） |
+| M2a | 建売の `orderBy('id')` を外す | `test_rows_are_queried_in_id_order`（建売の並びが id の順に決まっていない） |
+| M2c | 注文住宅の `orderBy('id')` を外す | `test_rows_are_queried_in_id_order`（注文住宅の並び） |
+| M2b | 行を注文住宅から先に組む | `test_rows_show_…`（行が違う）。`test_rows_do_not_query_per_row` も落ちるが、変異で注文住宅の行が二重になった副作用 |
+| M3a | 建売の契約と区画を先読みしない | `test_rows_do_not_query_per_row`（建売の契約を建売ごとに問い合わせている） |
+| M3b | 注文住宅の区画を先読みしない | `test_rows_do_not_query_per_row`（区画を建売・注文住宅ごとに問い合わせている） |
+| M4 | `<x-department-link>` を素の `<a>` に | `test_housing_links_…` の「不動産だけの管理者」（`department.access:housing` で断られる）・走査 `test_every_narrow_target_is_behind_a_marker` |
+| M5a | `procurementInUseMessage()` をいつも null | `test_the_in_use_sentence_names_the_taker` の 3 データ・`test_the_in_use_sentence_can_wrap` |
+| M5b | 行が空でもカードを出す | `test_the_card_is_hidden_…` |
+| M6 | 1 行から `wrap-anywhere` を外す | `test_the_in_use_sentence_can_wrap` |
+| M7 | 建売の区画の列を null に | `test_a_lot_number_…` |
+| M8 | 建売の契約日を建売の行から読む | `test_rows_show_…`（契約日が「—」） |
+
+**実ブラウザ**（demo.sqlite の写し＋`artisan serve`〈`APP_DEBUG=false`・ポート 8047〉＋Playwright の Chromium・作業場所でビルドした CSS は本番と同じ名前 `app-o1yvrcrl.css`＝新しい Tailwind のクラスは無い）:
+
+| 見たこと | 結果 |
+|---|---|
+| 区画の無い中古戸建（建売 HS-901〈名前に空白の無い英字 47 文字を足した〉＋建売の契約 2026-09-01・見積りの注文住宅 CO-902） | カード「建売・注文住宅」・行は `建売物件／HS-901 …／—／設計／2026/09/01` と `注文住宅／CO-902 大西邸／—／見積り／—`（建売が先）・1 行「この仕入れ案件は建売物件「HS-901 …」に紐づいているため、…選べません。」・注記・名前は住宅事業の詳細へのリンク。契約が無いので、カードは「仕入れ情報」の直後 |
+| 1 行が枠の中に収まるか | 1440px: 文字の範囲 273〜1381 ／ 段落 273〜1387。375px: 6 行に折り返し、文字の範囲 37〜333.8 ／ 段落 37〜338 ／ カード 16〜359。`overflow-wrap: anywhere` |
+| 区画のある土地（2 号地に建売 HS-902） | 区画の列「2号地」・1 行は出ない・注記は出る・375px／1440px とも `main` のはみ出し 0 |
+| 不動産だけの管理者 | 名前は 2 行とも `<span>`（リンクでない）・ページに `/housing/` へのリンクは 0・1 行は出る |
+| コンソール | 警告・エラー 0（セッション全体） |
+
+⚠ 375px で、区画の無い中古戸建の画面だけ `main` が 79px はみ出した。原因は今ある黄色い枠「このデータを参照しているため削除できません」（`realestate/_partials/_deletion_blockers`）が、空白の無い英字 47 文字の名前をリンクのまま折り返さないこと。カードを DOM から外しても 79 のままで、この枝はその部品を変えていない＝前からの形（Bug #115 の形・範囲外）。ふつうの日本語の名前では起きない（区画のある土地の画面は 0）。
