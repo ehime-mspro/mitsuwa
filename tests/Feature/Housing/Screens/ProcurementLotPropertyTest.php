@@ -170,6 +170,22 @@ class ProcurementLotPropertyTest extends HousingScreenTestCase
         $this->assertSame([$second->id, 10000000], [HsProperty::sole()->re_procurement_lot_id, HsProperty::sole()->land_cost]);
     }
 
+    /** 住宅事業は区画をステータスで絞らない（不動産の契約だけ絞る。設計書 2026-12-07 §3・§7） */
+    public function test_an_unsold_lot_can_still_be_chosen_for_a_building(): void
+    {
+        [$land, $first] = $this->twoLotLand();
+        $first->update(['status' => 'unsold']);
+        $url = $this->createUrl();
+
+        $form = $this->createForm($this->htmlOf($url), $land, $this->chooseLot($first));
+        $this->assertSame((string) $first->id, $form['fields']['re_procurement_lot_id'] ?? null, '未販売の区画が住宅事業の選択肢から消えた');
+
+        $html = $this->landed($this->submit($this->fill($form, ['property_name' => '勝山 建売']), $url));
+
+        $this->assertFlash($html, 'success', '建売物件「HS-001」を登録しました。');
+        $this->assertSame($first->id, HsProperty::sole()->re_procurement_lot_id);
+    }
+
     // ============================================================
     // 1 区画 1 件（建売は契約の前から区画を取る）
     // ============================================================

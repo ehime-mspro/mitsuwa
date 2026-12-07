@@ -63,7 +63,7 @@
                                 <option :value="lot.id" :selected="String(lot.id) === String(procurementLotId)" x-text="lot.label"></option>
                             </template>
                         </select>
-                        <div class="fg-note">※ ほかの契約・建売・注文住宅に紐づいていない区画を表示。選ぶと土地の契約額に区画の販売価格、原価に区画の分の原価が入ります</div>
+                        <div class="fg-note">※ 販売中・商談中で、ほかの契約・建売・注文住宅に紐づいていない区画を表示。選ぶと土地の契約額に区画の販売価格、原価に区画の分の原価が入ります</div>
                         @if($legacyLotlessProcurementId !== '')
                             {{-- 区画の無い保存済みの契約（#21 の形）: 区画を選ばずに保存できる（今の案件のままのときだけ出す） --}}
                             <div class="fg-note" x-show="showsLegacyNotice()" style="display: none;">区画を選ばずに保存すると、今のまま（区画なし）で保存します。</div>

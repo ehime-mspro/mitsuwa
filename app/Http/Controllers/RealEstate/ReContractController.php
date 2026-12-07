@@ -36,7 +36,8 @@ class ReContractController extends Controller
     public const LOT_HELD = '区画を選んでください。この契約は今、区画（:number号地）に紐づいています（画面を開いたあとで紐づけられた可能性があります）。';
 
     /**
-     * 分譲地の契約で新しく選べる区画のステータス（画面の選択肢 lotOptions() と保存の確かめ notSelectableLot() が同じものを使う）。
+     * 分譲地の契約・仕入れ土地販売で新しく選べる区画のステータス（画面の選択肢 lotOptions()・procurementChoices() と
+     * 保存の確かめ notSelectableLot() が同じものを使う）。住宅事業は使わない（設計書 2026-12-07）。
      * 今の区画（保存済み）はステータスを問わない（利用者の決定 B-①・Bug #130）。
      */
     private const SELECTABLE_LOT_STATUSES = [LotStatus::OnSale, LotStatus::Negotiating];
@@ -138,7 +139,7 @@ class ReContractController extends Controller
      */
     public function create(Request $request)
     {
-        // 販売中で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地（契約のある案件が販売中に戻っていても、
+        // 販売中で、契約・建売・注文住宅に使われていない案件と、販売中・商談中の空いている区画のある土地（契約のある案件が販売中に戻っていても、
         // 2 件目の契約を作らせない。Bug #139・設計書 2026-12-04-landless-procurement-claims §2）
         [$procurements, $procurementLotOptions] = $this->procurementChoices(null);
 
@@ -306,8 +307,8 @@ class ReContractController extends Controller
     {
         $contract->load(['procurement', 'project', 'lot', 'buyer', 'staff']);
 
-        // 販売中で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地（+ 現在選択中の案件も含む。Bug #139）。
-        // 区画の選択肢は取られていない区画と、この契約の区画
+        // 販売中で、契約・建売・注文住宅に使われていない案件と、販売中・商談中の空いている区画のある土地（+ 現在選択中の案件も含む。Bug #139）。
+        // 区画の選択肢は取られていない販売中・商談中の区画と、この契約の区画（ステータスを問わない）
         [$procurements, $procurementLotOptions] = $this->procurementChoices($contract);
 
         $procurementLandOnly = $this->landOnlyMap($procurements);
@@ -606,18 +607,21 @@ class ReContractController extends Controller
     }
 
     /**
-     * 新しく選んだ分譲地の区画が画面の選択肢に出ないステータス（未販売・成約）なら断りの文（選べるなら null）。
+     * 新しく選んだ区画（分譲地の区画 ReProjectLot・土地の区画 ReProcurementLot）が画面の選択肢に出ないステータス
+     * （未販売・成約）なら断りの文（選べるなら null）。
      * 古い画面（開いたあとで区画のステータスが変わった）と手で組んだ送信だけで起きる。
-     * 今の区画（保存済み）はステータスを問わない（成約・食い違ったデータでも、そのまま保存できる。Bug #130）。
+     * 今の区画（保存済み・$heldId）はステータスを問わない（成約・食い違ったデータでも、そのまま保存できる。Bug #130）。
      * 区画の番号は integer の規則と同じに読む（「+5」も 5。Bug #154）。読めない・無い区画は入力チェックが断るので見ない。
+     *
+     * @param  class-string<ReProjectLot|ReProcurementLot>  $lotClass
      */
-    private function notSelectableLot(mixed $lotId, ?ReContract $current): ?string
+    private function notSelectableLot(string $lotClass, mixed $lotId, ?int $heldId): ?string
     {
         $id = IntegerRuleId::read($lotId);
-        if ($id === null || $id === $this->idOf($current?->getRawOriginal('lot_id'))) {
+        if ($id === null || $id === $heldId) {
             return null;
         }
-        $lot = ReProjectLot::find($id);
+        $lot = $lotClass::find($id);
         if ($lot === null || in_array($lot->status, self::SELECTABLE_LOT_STATUSES, true)) {
             return null;
         }
@@ -662,11 +666,13 @@ class ReContractController extends Controller
     /**
      * 契約の画面の仕入れ案件の選択肢と、区画の選択肢（決めたこと 8。API を足さず、サーバが最初から渡す。Top trap #3）。
      *
-     * 仕入れ案件: 販売中で「区画が無く、契約・建売・契約以降の注文住宅に使われていない案件」と「取られていない区画のある土地」
+     * 仕入れ案件: 販売中で「区画が無く、契約・建売・契約以降の注文住宅に使われていない案件」と「取られていない販売中・商談中の区画のある土地」
      * （$current は今の案件も）。
-     * 区画: 仕入れ案件 id => 取られていない区画と $current の区画（ほかにも付いていても残す。号地の順）。ラベル・販売価格・按分した原価（landCostForLot()）を持つ。
+     * 区画: 仕入れ案件 id => 取られていない販売中・商談中の区画と $current の区画（ステータスを問わず、ほかにも付いていても残す。号地の順）。
+     * ラベル・販売価格・按分した原価（landCostForLot()）を持つ。
      *
-     * ⚠ 取られているかは紐付けで決める（ProcurementLotClaims。区画のステータスでは決めない）。
+     * ⚠ 取られているかは紐付けで決める（ProcurementLotClaims）。新しく選べるかは、それに加えて区画のステータスで決める
+     *   （SELECTABLE_LOT_STATUSES。住宅事業の選択肢は絞らない。設計書 2026-12-07）。
      * ⚠ 区画のある土地ごとに selectableLots() を呼ぶと 1 件 5 問い合わせになるので、区画と原価をまとめて読み、
      *   取られている区画は takenLotIds() を 1 回だけ引いて PHP で外す。
      *
@@ -692,7 +698,9 @@ class ReContractController extends Controller
 
         $options = [];
         foreach ($lotted as $p) {
-            $free = $p->lots->reject(fn (ReProcurementLot $lot) => in_array((int) $lot->id, $taken, true) && (int) $lot->id !== $held);
+            // 新しく選べるのは、取られていない販売中・商談中の区画だけ（分譲地と同じ。設計書 2026-12-07）。今の区画はステータスを問わず残す
+            $free = $p->lots->filter(fn (ReProcurementLot $lot) => (int) $lot->id === $held
+                || (! in_array((int) $lot->id, $taken, true) && in_array($lot->status, self::SELECTABLE_LOT_STATUSES, true)));
             if ($free->isEmpty()) {
                 continue;
             }
@@ -992,7 +1000,7 @@ class ReContractController extends Controller
                 if (! $validator->errors()->has('lot_id')) {
                     // ほかに取られている区画は、ステータスより先に「誰に取られているか」を出す
                     $refusal = ProjectLotClaims::refusal($request->input('lot_id'), $current, false)
-                        ?? $this->notSelectableLot($request->input('lot_id'), $current);
+                        ?? $this->notSelectableLot(ReProjectLot::class, $request->input('lot_id'), $this->idOf($current?->getRawOriginal('lot_id')));
                     if ($refusal !== null) {
                         $validator->errors()->add('lot_id', $refusal);
                     }
@@ -1005,7 +1013,10 @@ class ReContractController extends Controller
                 || $validator->errors()->has('procurement_id')) {
                 return;
             }
-            $refusal = ProcurementLotClaims::refusal($request->input('procurement_lot_id'), $current, false);
+            // 土地の区画も、新しく選べるのは販売中・商談中だけ（分譲地と同じ。設計書 2026-12-07）。
+            // ほかに取られている区画は、ステータスより先に「誰に取られているか」を出す
+            $refusal = ProcurementLotClaims::refusal($request->input('procurement_lot_id'), $current, false)
+                ?? $this->notSelectableLot(ReProcurementLot::class, $request->input('procurement_lot_id'), $this->idOf($current?->getRawOriginal('procurement_lot_id')));
             if ($refusal !== null) {
                 $validator->errors()->add('procurement_lot_id', $refusal);
             }

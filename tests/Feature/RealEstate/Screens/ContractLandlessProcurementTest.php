@@ -21,7 +21,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class ContractLandlessProcurementTest extends RealEstateScreenTestCase
 {
-    private const NOTE = '※ ステータスが「販売中」で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地を表示';
+    private const NOTE = '※ ステータスが「販売中」で、契約・建売・注文住宅に使われていない案件と、販売中・商談中の空いている区画のある土地を表示';
 
     private const UNIQUE = 'この仕入れ案件にはすでに契約があります。契約の一覧で確かめてください。';
 

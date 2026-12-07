@@ -30,7 +30,7 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
     use ExpectsSaveFailure;
     use FailsImportWrites;
 
-    private const NOTE = '※ ステータスが「販売中」で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地を表示';
+    private const NOTE = '※ ステータスが「販売中」で、契約・建売・注文住宅に使われていない案件と、販売中・商談中の空いている区画のある土地を表示';
 
     private const LEGACY_NOTICE = '区画を選ばずに保存すると、今のまま（区画なし）で保存します。';
 
@@ -254,11 +254,12 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
         $url = route('realestate.contracts.edit', $contract);
         $needle = 'action="' . route('realestate.contracts.update', $contract) . '"';
         $edit = $this->htmlOf($url);
+
+        // 成約の区画は新しく選べない（販売中・商談中だけ。設計書 2026-12-07）ので、区画の欄は出ず、送られない
         $form = $this->browserForm($edit, $needle, 'contractEditForm');
-        $this->assertSame(['', (string) $land->id], [$form['fields']['procurement_lot_id'] ?? null, $form['fields']['procurement_id'] ?? null], '区画が勝手に選ばれた（か区画の欄が送られない）');
-        $run = $this->driveAlpine($edit, 'contractEditForm', 'contractEditForm()', '', evaluate: ['data.lotOptions().map(function (o) { return o.id; })', 'data.showsLegacyNotice()']);
-        $this->assertSame([[$lot->id], true], $run['evaluated'], '区画の選択欄か案内の文が出ていない');
-        $this->assertStringContainsString(self::LEGACY_NOTICE, $edit);
+        $this->assertSame([null, (string) $land->id], [$form['fields']['procurement_lot_id'] ?? null, $form['fields']['procurement_id'] ?? null], '成約の区画の欄が送られた（か案件が送られない）');
+        $run = $this->driveAlpine($edit, 'contractEditForm', 'contractEditForm()', '', evaluate: ['data.lotOptions().map(function (o) { return o.id; })']);
+        $this->assertSame([[]], $run['evaluated'], '成約の区画が選択肢に出ている');
 
         // そのまま保存できる（区画は空のまま）
         $html = $this->landed($this->submit($form, $url));
@@ -266,7 +267,16 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
         $this->assertNull($contract->fresh()->procurement_lot_id);
         $this->assertSame(LotStatus::Sold, $lot->fresh()->status);
 
-        // 次に区画 1 を選んで保存できる
+        // 区画を販売中に戻すと、区画の選択欄と案内の文が出る（区画は勝手に選ばない）
+        $lot->update(['status' => 'on_sale']);
+        $edit = $this->htmlOf($url);
+        $form = $this->browserForm($edit, $needle, 'contractEditForm');
+        $this->assertSame('', $form['fields']['procurement_lot_id'] ?? null, '区画が勝手に選ばれた（か区画の欄が送られない）');
+        $run = $this->driveAlpine($edit, 'contractEditForm', 'contractEditForm()', '', evaluate: ['data.lotOptions().map(function (o) { return o.id; })', 'data.showsLegacyNotice()']);
+        $this->assertSame([[$lot->id], true], $run['evaluated'], '区画の選択欄か案内の文が出ていない');
+        $this->assertStringContainsString(self::LEGACY_NOTICE, $edit);
+
+        // 区画 1 を選んで保存できる
         $form = $this->browserForm($this->htmlOf($url), $needle, 'contractEditForm', $this->chooseLot($lot));
         $html = $this->landed($this->submit($form, $url));
         $this->assertFlash($html, 'success', '契約情報を更新しました。');
@@ -561,6 +571,173 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
 
         $this->assertErrorItem($html, '仕入れ案件は整数で入力してください。');
         $this->assertSame(0, ReContract::count(), '区画のある土地に区画の無い契約が保存された');
+    }
+
+    // ============================================================
+    // 新しく選ぶ土地の区画は販売中・商談中だけ（今の区画はステータスを問わない。設計書 2026-12-07・Bug #156 と同じ決まり）
+    // ============================================================
+
+    private const NOT_SELECTABLE = 'この区画（:number号地）はステータスが「:status」のため選べません。販売中・商談中の区画を選んでください。';
+
+    private function notSelectable(int $number, string $status): string
+    {
+        return strtr(self::NOT_SELECTABLE, [':number' => (string) $number, ':status' => $status]);
+    }
+
+    /** @return array<string, array{0: string, 1: string}> 選べない区画のステータスと、その名前 */
+    public static function offSaleStatuses(): array
+    {
+        return ['未販売' => ['unsold', '未販売'], '成約' => ['sold', '成約']];
+    }
+
+    /** @return array<string, array{0: string}> 手で組んだ送信の区画の番号の前に付けるもの（integer の規則は「+」も通す） */
+    public static function lotIdPrefixes(): array
+    {
+        return ['数字だけ' => [''], '「+」付き' => ['+']];
+    }
+
+    /** @return array<string, array{0: string, 1: string}> 今の区画のステータスと、送る番号の前に付けるもの */
+    public static function currentLotCases(): array
+    {
+        return ['成約' => ['sold', ''], '未販売（食い違ったデータ）' => ['unsold', ''], '未販売で「+N」' => ['unsold', '+']];
+    }
+
+    public function test_unsold_and_sold_land_lots_are_not_offered(): void
+    {
+        [$land, $first, $second] = $this->twoLotLand(['procurement_code' => 'RE-PRC-001']);
+        $third = $this->procurementLot($land, ['lot_number' => 3, 'status' => 'negotiating']);
+        $first->update(['status' => 'unsold']);
+        $second->update(['status' => 'sold']);
+        $closed = $this->landWithCost(['procurement_code' => 'RE-PRC-002', 'property_name' => '売り出す前の土地']);
+        $this->procurementLot($closed, ['status' => 'unsold']);
+
+        $html = $this->htmlOf($this->createUrl());
+
+        $this->assertSame([$third->id], $this->lotOptionIds($html, 'contractForm', $land, 'contractForm()'), '未販売・成約の区画が選択肢に出ている（か商談中が出ない）');
+        $this->assertStringContainsString('<option value="' . $land->id . '">RE-PRC-001 勝山の土地</option>', $html);
+        $this->assertStringNotContainsString('<option value="' . $closed->id . '">', $html, '選べる区画の無い土地が選択肢に出ている');
+        $this->assertStringContainsString('※ 販売中・商談中で、ほかの契約・建売・注文住宅に紐づいていない区画を表示', $html);
+    }
+
+    /** 画面を開いたあとで区画 1 が販売中でなくなった（古い画面から送る）。戻った画面は区画とその区画が入れた金額・原価を外す（Ruling 14） */
+    #[DataProvider('offSaleStatuses')]
+    public function test_registering_on_a_land_lot_that_went_off_sale_after_the_screen_opened_is_refused(string $status, string $label): void
+    {
+        [$land, $first, $second] = $this->twoLotLand();
+        $url = $this->createUrl();
+        $stale = $this->completed($this->createForm($this->htmlOf($url), $land, $this->chooseLot($first)));
+        $this->assertSame([(string) $first->id, '20000000', '20000000'], $this->lotAndAmounts($stale), 'テストの前提');
+        $first->update(['status' => $status]);
+
+        $html = $this->landed($this->submit($stale, $url));
+
+        $this->assertErrorItem($html, $this->notSelectable(1, $label));
+        $this->assertSame(0, ReContract::count(), '選べない区画に契約が保存された');
+        $this->assertSame($status, $first->fresh()->status->value);
+        $again = $this->browserForm($html, 'action="' . route('realestate.contracts.store') . '"', 'contractForm');
+        $this->assertSame(['', '', ''], $this->lotAndAmounts($again), '戻った画面が選べない区画を選んだまま（か、その区画の金額・原価を残している）');
+
+        // 残った区画 2 を選び直して登録できる
+        $html = $this->landed($this->submit($this->browserForm($html, 'action="' . route('realestate.contracts.store') . '"', 'contractForm', $this->chooseLot($second)), $url));
+        $this->assertFlash($html, 'success', '契約を登録しました。');
+        $saved = ReContract::sole();
+        $this->assertSame([$second->id, 10000000, 10000000], [$saved->procurement_lot_id, $saved->contract_amount_land, $saved->cost_amount]);
+    }
+
+    #[DataProvider('lotIdPrefixes')]
+    public function test_a_hand_crafted_unsold_land_lot_is_refused(string $prefix): void
+    {
+        [$land, $first, $second] = $this->twoLotLand();
+        $first->update(['status' => 'unsold']);
+        $url = $this->createUrl();
+        $form = $this->completed($this->createForm($this->htmlOf($url), $land, $this->chooseLot($second)));
+
+        $html = $this->landed($this->submit($this->fill($form, ['procurement_lot_id' => $prefix . $first->id]), $url));
+
+        $this->assertErrorItem($html, $this->notSelectable(1, '未販売'));
+        $this->assertSame(0, ReContract::count(), '未販売の区画に契約が保存された');
+        $this->assertSame(LotStatus::Unsold, $first->fresh()->status);
+    }
+
+    #[DataProvider('typedLotIds')]
+    public function test_a_typed_land_lot_id_cannot_bypass_the_status_check(string $json): void
+    {
+        [$land, $first, $second] = $this->twoLotLand();
+        $this->assertSame(1, (int) $first->id, '前提: 未販売の区画は id 1（1.0・true は 1 と読まれる）');
+        $first->update(['status' => 'unsold']);
+        $form = $this->completed($this->createForm($this->htmlOf($this->createUrl()), $land, $this->chooseLot($second)));
+
+        // PHP の json_encode は文字を "2" と書くので、本文は文字で組む
+        $body = str_replace('"procurement_lot_id":"' . $form['fields']['procurement_lot_id'] . '"', '"procurement_lot_id":' . $json, json_encode($form['fields']));
+        $this->assertStringContainsString('"procurement_lot_id":' . $json, $body);
+        $response = $this->actingAs($this->user)->call('POST', $form['action'], [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body);
+
+        $response->assertStatus(422);
+        $this->assertSame($this->notSelectable(1, '未販売'), $response->json('errors.procurement_lot_id.0'));
+        $this->assertSame(0, ReContract::count(), '未販売の区画に契約が保存された');
+    }
+
+    public function test_a_negotiating_land_lot_can_be_registered(): void
+    {
+        [$land, $first] = $this->twoLotLand();
+        $first->update(['status' => 'negotiating']);
+        $url = $this->createUrl();
+
+        $html = $this->landed($this->submit($this->completed($this->createForm($this->htmlOf($url), $land, $this->chooseLot($first))), $url));
+
+        $this->assertFlash($html, 'success', '契約を登録しました。');
+        $this->assertSame($first->id, ReContract::sole()->procurement_lot_id);
+        $this->assertSame(LotStatus::Sold, $first->fresh()->status);
+    }
+
+    /** 今の区画は、あとでステータスが変わっていても選んだまま描き、そのまま保存できる（Bug #130） */
+    #[DataProvider('currentLotCases')]
+    public function test_the_edit_keeps_its_current_land_lot_whatever_its_status(string $status, string $prefix): void
+    {
+        [$land, $first] = $this->twoLotLand();
+        $contract = $this->contractOn($land, $first);
+        $first->update(['status' => $status]);
+        $url = route('realestate.contracts.edit', $contract);
+        $edit = $this->htmlOf($url);
+
+        $this->assertContains($first->id, $this->lotOptionIds($edit, 'contractEditForm', $land, 'contractEditForm()'), '今の区画が選択肢から消えた');
+        $form = $this->browserForm($edit, $this->editNeedle($contract), 'contractEditForm');
+        $this->assertSame((string) $first->id, $form['fields']['procurement_lot_id'] ?? null, '今の区画が選ばれていない');
+
+        $html = $this->landed($this->submit($this->fill($form, ['memo' => '更新します', 'procurement_lot_id' => $prefix . $first->id]), $url));
+
+        $this->assertFlash($html, 'success', '契約情報を更新しました。');
+        $this->assertSame([$first->id, '更新します'], [$contract->fresh()->procurement_lot_id, $contract->fresh()->memo]);
+    }
+
+    public function test_the_edit_refuses_switching_to_an_unsold_land_lot(): void
+    {
+        [$land, $first, $second] = $this->twoLotLand();
+        $contract = $this->contractOn($land, $first);
+        $second->update(['status' => 'unsold']);
+        $url = route('realestate.contracts.edit', $contract);
+        $form = $this->browserForm($this->htmlOf($url), $this->editNeedle($contract), 'contractEditForm');
+
+        $html = $this->landed($this->submit($this->fill($form, ['procurement_lot_id' => (string) $second->id]), $url));
+
+        $this->assertErrorItem($html, $this->notSelectable(2, '未販売'));
+        $this->assertSame($first->id, $contract->fresh()->procurement_lot_id);
+        $this->assertSame(LotStatus::Unsold, $second->fresh()->status);
+        $again = $this->browserForm($html, $this->editNeedle($contract), 'contractEditForm');
+        $this->assertSame(['', '20000000', '20000000'], $this->lotAndAmounts($again), '戻った画面が選べない区画を選んだまま描いている');
+    }
+
+    /** 取られていてステータスも成約の区画は、ステータスでなく「誰に取られているか」の文だけを出す（分譲地と同じ順） */
+    public function test_a_taken_land_lot_reports_the_taker_rather_than_its_status(): void
+    {
+        [$form, $first] = $this->formOnFirstTaken();
+        $first->update(['status' => 'sold']);
+
+        $html = $this->landed($this->submit($this->fill($form, ['procurement_lot_id' => (string) $first->id]), $this->createUrl()));
+
+        $this->assertErrorItem($html, 'この区画（1号地）は契約「勝山の土地（山田 太郎 様）」に紐づいています。ほかの区画を選んでください。');
+        $this->assertStringNotContainsString(e($this->notSelectable(1, '成約')), $html, 'ステータスの文も出ている');
+        $this->assertSame(1, ReContract::count());
     }
 
     // ============================================================

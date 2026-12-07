@@ -58,7 +58,7 @@
                             <option value="{{ $p->id }}">{{ $p->procurement_code }} {{ $p->property_name }}</option>
                         @endforeach
                     </select>
-                    <div class="fg-note">※ ステータスが「販売中」で、契約・建売・注文住宅に使われていない案件と、空いている区画のある土地を表示</div>
+                    <div class="fg-note">※ ステータスが「販売中」で、契約・建売・注文住宅に使われていない案件と、販売中・商談中の空いている区画のある土地を表示</div>
                 </div>
 
                 {{-- 土地の区画（選んだ土地に選べる区画があるときだけ出す。x-show の要素に :style は併用しない）。
@@ -74,7 +74,7 @@
                                 <option :value="lot.id" :selected="String(lot.id) === String(procurementLotId)" x-text="lot.label"></option>
                             </template>
                         </select>
-                        <div class="fg-note">※ ほかの契約・建売・注文住宅に紐づいていない区画を表示。選ぶと土地の契約額に区画の販売価格、原価に区画の分の原価が入ります</div>
+                        <div class="fg-note">※ 販売中・商談中で、ほかの契約・建売・注文住宅に紐づいていない区画を表示。選ぶと土地の契約額に区画の販売価格、原価に区画の分の原価が入ります</div>
                     </div>
                 </div>
 
