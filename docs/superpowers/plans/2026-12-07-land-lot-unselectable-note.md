@@ -384,7 +384,7 @@ EOF
 ### Task 4: 本番反映（どの段も利用者の一言の承認を取ってから）
 
 - [ ] **Step 1: 反映の前の確かめ** — `git merge-base --is-ancestor 13.x land-lot-unselectable-note` と ListAgents・セッションの一覧で、13.x が進んでいないこと・13.x を動かすほかの会話が無いことを確かめる（進んでいれば枝へ取り込んで全件を流し直す）
-- [ ] **Step 2: 本番の読み取り（ssh・読むだけ）** — 変わる 4 本の md5 が今の 13.x と一致・`app/Support/ContractProcurementLots.php` が無い・`laravel.log` が「Nov 18 01:45（3333 行）のまま」・本番の PHP で区画のある土地ごとに「ステータス・区画のステータス・取られている区画」を数え、反映後に 1 行が出る土地を見込む（設計書 §6: #9 に ②・#12 と #7・#18 は出ない）
+- [ ] **Step 2: 本番の読み取り（ssh・読むだけ）** — 変わる 3 本（`ReContractController.php`・`ProcurementController.php`・`_lot_section.blade.php`）の md5 が今の 13.x と一致・新しい `app/Support/ContractProcurementLots.php` が無い・`laravel.log` が「Nov 18 01:45（3333 行）のまま」・本番の PHP で区画のある土地ごとに「ステータス・区画のステータス・取られている区画」を数え、反映後に 1 行が出る土地を見込む（設計書 §6: #9 に ②・#12 と #7・#18 は出ない）
 - [ ] **Step 3: 早送りと読み込みの表** — `ExitWorktree(keep)` → main repo で `git checkout 13.x && git merge --ff-only land-lot-unselectable-note` → main repo の cwd で `/opt/homebrew/opt/php@8.3/bin/php /opt/homebrew/bin/composer dump-autoload --no-dev --optimize`（`ContractProcurementLots` が表に入り、作業場所のパスが 0・`vendor/bin/phpunit` が無い）
 - [ ] **Step 4: `./deploy.sh`**
 - [ ] **Step 5: 反映の後の読み取り** — 送ったファイル（アプリ 4 本と読み込みの表 2 本）の md5・変えた PHP の `php -l`・コンパイル済みビュー 331 本の lint（本番に残る `components/app-layout` の 1 本を含む）・`laravel.log`・本番の PHP で `ContractProcurementLots::unselectableNote()` を区画のある土地に当てて Step 2 の見込みと一致すること

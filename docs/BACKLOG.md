@@ -8787,7 +8787,7 @@ Bug #158 のあとに残った見えにくさを、利用者の選択（2026-12-
 | 判定（新規） | `App\Support\ContractProcurementLots` — `SELECTABLE_STATUSES`（販売中・商談中）・`selectable()`（今の区画はステータスを問わず残し、取られていない販売中・商談中の区画を選ぶ）・`unselectableNote()`（詳細に出す 1 行か null）・文の定数 `NOT_ON_SALE`・`ALL_TAKEN` |
 | 契約の画面 | `ReContractController` — `SELECTABLE_LOT_STATUSES` は新しいクラスの定数を指す（分譲地の区画も同じ定数のまま）・`procurementChoices()` の絞り込みを `selectable()` に置き換えた（動きは同じ） |
 | 詳細 | `ProcurementController::show()` が土地のときだけ `$lotUnselectableNote` を渡す（増える問い合わせは取られている区画を引く分だけ）・`_lot_section.blade.php` に `<p id="lot-unselectable-note">` |
-| テスト | 新規 `tests/Feature/RealEstate/ContractProcurementLotsTest.php`（判定の単体と、契約の登録画面の選択肢との突き合わせ）・`tests/Feature/RealEstate/Screens/ProcurementLotUnselectableNoteTest.php`（画面） |
+| テスト | 新規 `tests/Feature/RealEstate/ContractProcurementLotsTest.php`（判定のクラスの単体）・`tests/Feature/RealEstate/Screens/ProcurementLotUnselectableNoteTest.php`（画面と、契約の登録画面の選択肢との突き合わせ） |
 
 ### 検証
 
