@@ -108,6 +108,20 @@ class ContractEditLotlessNoteTest extends RealEstateScreenTestCase
         $this->assertTrue($this->noteShown($html));
     }
 
+    /**
+     * 保存の案内（.fg-note）は小さな灰色の注記で出る。.fg-note の決まりは登録画面の <style> にしか無く、
+     * 編集画面では本文と同じ黒い文字で出ていた（2026-12-07 の実ブラウザ確認で見つけた）。
+     */
+    public function test_the_save_notice_is_styled_as_a_note(): void
+    {
+        $land = $this->landProcurement();
+        $this->procurementLot($land, ['status' => 'unsold']);
+        $html = $this->editOf($this->lotlessContractOn($land));
+
+        $this->assertSame(1, preg_match('/<style>.*?\.fg-note\s*\{[^}]*color:\s*#6b7280;[^}]*\}.*?<\/style>/s', $html),
+            '編集画面の <style> に .fg-note（灰色）の決まりが無い');
+    }
+
     public function test_the_all_taken_reason_is_shown_and_the_contract_saves_as_is(): void
     {
         $land = $this->landProcurement();

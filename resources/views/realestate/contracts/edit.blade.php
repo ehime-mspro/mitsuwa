@@ -272,6 +272,7 @@
 .section-title::before { content: ''; width: 4px; height: 18px; background: #059669; border-radius: 2px; flex-shrink: 0; }
 .fg label { display: block; font-size: 13px; font-weight: 600; color: #1f2937; margin-bottom: 5px; }
 .req { color: #dc2626; margin-left: 2px; }
+.fg-note { font-size: 11px; color: #6b7280; margin-top: 3px; }
 .card-form input[type="text"], .card-form input[type="number"], .card-form input[type="date"], .card-form select {
     border: 1px solid #d1d5db; border-radius: 6px; padding: 7px 12px; font-size: 14px; height: 38px; outline: none; color: #1f2937; background: #fff; width: 100%; box-sizing: border-box;
 }
