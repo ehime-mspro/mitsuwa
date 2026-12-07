@@ -437,3 +437,18 @@ EOF
 | ⑤ | コンソール | エラー 0・警告 0 |
 
 あと片付け: サーバーを止め、一時のログインのルート（`routes/web.php`）を戻し、作業場所の `public/build`・`.playwright-mcp`・使い捨ての DB・コンパイル済みビューを消した（`git status` は空）。
+
+## 実測記録（Task 4・2026-12-07・本番反映）
+
+どの段も利用者の一言の承認を取ってから流した。表の全体は `docs/BACKLOG.md` の「土地の詳細に、不動産の契約の登録画面で選べない理由を出す」の節の「本番反映」。
+
+| Step | 結果 |
+|---|---|
+| 1 反映の前の確かめ | `git merge-base --is-ancestor 13.x land-lot-unselectable-note` は ok（13.x = `89798ea8` のまま）・ListAgents で 13.x を動かすほかの会話は無い |
+| 2 本番の読み取り（反映の前） | 変わる 3 本の md5 が 13.x と一致・`ContractProcurementLots.php` は無い・`laravel.log` は Nov 18 01:45（3333 行）・区画のある土地 4 件の見込み: #7 出ない／#9 ②（1号地）／#12 出ない／#18 出ない（取られている区画はどれも 0） |
+| 3 早送りと読み込みの表 | main repo の 13.x を `89798ea8` → `f2710be8`（push なし）・`composer dump-autoload --no-dev --optimize`（PHP 8.3）= 7,433 クラス・`ContractProcurementLots` が表に入った・作業場所のパス 0・`vendor/bin/phpunit` は無い |
+| 4 `./deploy.sh` | 16:54 ごろ（日本時間）に exit 0・6 段すべて。送ったアプリのファイルは 4 本と読み込みの表 2 本とビルド（名前は前と同じ）。外から: ログイン画面 200・#9 の詳細はログイン画面へ 302 |
+| 5 本番の読み取り（反映のあと） | 6 本の md5 が手元（`f2710be8`）と一致・変えた PHP 3 本の `php -l` ok・コンパイル済みビュー 331 本 / INVALID 0・`lot-unselectable-note` を含むコンパイル済みビュー 1 本・`laravel.log` は Nov 18 01:45（3333 行）のまま・本番の PHP で `unselectableNote()`: #7 出ない／#9 は ② の全文（1号地）／#12 出ない／#18 出ない＝ Step 2 の見込みと一致 |
+| 6 記録 | BACKLOG の節を「本番反映済み」に・「本番反映」の表・「バックログ完了状況」に 1 段落。変異の実行役と結果を main repo の `.claude/route-coverage-tools/mutate/` へ写した |
+
+していないこと: ログインした画面での確認・本番での保存や送信・origin への push（origin/13.x = `89798ea8`）。
