@@ -50,6 +50,16 @@
                     </select>
                 </div>
 
+                @if($lotlessNote !== null)
+                    {{-- 区画を選んでいない古い契約で、区画の欄が隠れるときの理由と保存の案内（設計書 2026-12-07-contract-edit-lot-note） --}}
+                    <div id="lotless-note" x-show="showsLegacyNotice() && !hasLotOptions()" style="display: none;">
+                        <div class="fg" style="margin-bottom: 26px; max-width: 500px;">
+                            <p class="px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900">{{ $lotlessNote }}</p>
+                            <div class="fg-note">区画を選ばずに保存すると、今のまま（区画なし）で保存します。</div>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- 土地の区画（選んだ土地に選べる区画があるときだけ出す。x-show の要素に :style は併用しない）。
                      ⚠ HTML の required は付けない（区画の無い保存済みの契約＝#21 の形を、何も変えずに保存できるように。必須はサーバが決める。決めたこと 9）。
                      ⚠ 選択肢は <template x-for> で描くので :selected を付ける（x-model の値が先に入る。Top trap #3）。一覧はサーバが最初から渡す --}}

@@ -321,6 +321,11 @@ class ReContractController extends Controller
             ? (string) $contract->procurement_id
             : '';
 
+        // その土地に選べる区画が無く区画の欄が隠れるときの理由（区画の選択肢と同じ決まり。設計書 2026-12-07-contract-edit-lot-note）
+        $lotlessNote = $legacyLotlessProcurementId !== ''
+            ? ContractProcurementLots::lotlessContractNote($currentProcurement, $contract)
+            : null;
+
         // 販売中のPJ（+ 現在選択中も含む）
         $projects = ReProject::where(function ($q) use ($contract) {
             $q->where('status', ProjectStatus::Selling->value);
@@ -349,7 +354,7 @@ class ReContractController extends Controller
 
         return view('realestate.contracts.edit', compact(
             'contract', 'procurements', 'projects', 'lots', 'buyers', 'staffUsers', 'procurementLandOnly', 'procurementLotOptions',
-            'legacyLotlessProcurementId', 'procurementLotAuto', 'procurementIds', 'procurementAuto'
+            'legacyLotlessProcurementId', 'lotlessNote', 'procurementLotAuto', 'procurementIds', 'procurementAuto'
         ));
     }
 
