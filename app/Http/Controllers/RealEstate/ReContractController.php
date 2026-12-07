@@ -15,6 +15,7 @@ use App\Models\ReProcurementLot;
 use App\Models\ReProject;
 use App\Models\ReProjectLot;
 use App\Models\User;
+use App\Support\ContractProcurementLots;
 use App\Support\IntegerRuleId;
 use App\Support\JapanTime;
 use App\Support\ProcurementLotClaims;
@@ -39,8 +40,9 @@ class ReContractController extends Controller
      * 分譲地の契約・仕入れ土地販売で新しく選べる区画のステータス（画面の選択肢 lotOptions()・procurementChoices() と
      * 保存の確かめ notSelectableLot() が同じものを使う）。住宅事業は使わない（設計書 2026-12-07）。
      * 今の区画（保存済み）はステータスを問わない（利用者の決定 B-①・Bug #130）。
+     * 定義は ContractProcurementLots（土地の詳細の「選べない理由」と同じ決まり。分譲地の区画の選択肢・notSelectableLot() もこの名前で使う）。
      */
-    private const SELECTABLE_LOT_STATUSES = [LotStatus::OnSale, LotStatus::Negotiating];
+    private const SELECTABLE_LOT_STATUSES = ContractProcurementLots::SELECTABLE_STATUSES;
 
     public const LOT_NOT_SELECTABLE = 'この区画（:number号地）はステータスが「:status」のため選べません。販売中・商談中の区画を選んでください。';
 
@@ -700,9 +702,9 @@ class ReContractController extends Controller
 
         $options = [];
         foreach ($lotted as $p) {
-            // 新しく選べるのは、取られていない販売中・商談中の区画だけ（分譲地と同じ。設計書 2026-12-07）。今の区画はステータスを問わず残す
-            $free = $p->lots->filter(fn (ReProcurementLot $lot) => (int) $lot->id === $held
-                || (! in_array((int) $lot->id, $taken, true) && in_array($lot->status, self::SELECTABLE_LOT_STATUSES, true)));
+            // 新しく選べるのは、取られていない販売中・商談中の区画だけ（分譲地と同じ。設計書 2026-12-07）。今の区画はステータスを問わず残す。
+            // 土地の区画は ContractProcurementLots::selectable()（土地の詳細の「選べない理由」の 1 行と同じ決まり。Bug #41）
+            $free = ContractProcurementLots::selectable($p->lots, $taken, $held);
             if ($free->isEmpty()) {
                 continue;
             }
