@@ -410,3 +410,52 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 本番反映（`13.x` の早送り・`./deploy.sh`・本番の読み取り）と push は、それぞれ利用者の一言の承認を取ってから（この計画の外）。
+
+---
+
+## 実測記録（2026-12-07）
+
+### コミット
+
+| コミット | 中身 |
+|---|---|
+| `009fdbc4` | Task 1: `ContractProcurementLots::lotlessContractNote()`・定数 2 つ・共用の private メソッド `reasonWhenNoneSelectable()` |
+| `405ab989` | Task 2: コントローラの `$lotlessNote`・編集画面の箱 `#lotless-note`・`ContractEditLotlessNoteTest` |
+| `410097a1` | Task 3（実ブラウザで見つけた）: 編集画面の `<style>` に `.fg-note`・`test_the_save_notice_is_styled_as_a_note` |
+
+### 全件・lint
+
+- 着手前（Task 0）: OK (6153 tests, 77054 assertions)
+- Task 3 Step 1（`405ab989`）: OK (6176 tests, 77211 assertions)・`--display-phpunit-deprecations` で警告・非推奨 0／コンパイル済みビュー 330 本 INVALID 0
+- 最後（`410097a1`）: OK (6177 tests, 77213 assertions)・警告・非推奨 0（4 分 41 秒・184.00 MB）／ビュー 330 本 INVALID 0
+
+### 変異（不動産のテスト 917 本・実行役は作業場所の `.claude/route-coverage-tools/mutate/mutate_celn.py`・結果は `results-contract-edit-lot-note.*` と `.rerun-M4.*`）
+
+| # | 結果 | 落ちた本数 | メモ |
+|---|---|---|---|
+| C0 | MATCH | 1 | ③ の全文を見るテスト |
+| M1 | MATCH | 1 | 区画を選んでいる契約 |
+| M2 | MATCH | 1 | ほかの土地の契約 |
+| M3 | MATCH | 0 | 等価（区画を選んでいない契約は区画を取らない）＝記録だけ |
+| M4 | 1 回目 DIFF → MATCH | 12 | 1 回目は EXTRA 10（画面のテストの土地は販売中でないので、箱が出るテストがみな M7 と同じ理由で落ちた＝狙った仕組みどおり）・MISSING 0・理由の食い違い 0 → 表を広げて M4 だけ流し直し MATCH |
+| M5 | MATCH | 7 | ②・③ の文を見るテスト |
+| M6 | MATCH | 3 | 号地の区切り |
+| M7 | MATCH | 11 | 箱が出るテストと突き合わせの `false` の形 |
+| M8 | MATCH | 4 | 箱が出ないテストと突き合わせの `true` の形 |
+| M9 | MATCH | 2 | 区画の無い土地に替えたとき |
+| M10 | MATCH | 1 | 開きタグの全文を見るテスト 1 本だけが止める（箱はサーバーが選べる区画の無い土地にだけ描くので、今の土地では見え方が同じ。実ブラウザで替えた先の土地で箱が消えることを確かめた） |
+| M11 | MATCH | 1 | 開きタグの `style="display: none;"` |
+| M12 | MATCH | 2 | 箱の中の保存の案内 |
+| M13 | MATCH | 8 | 土地の詳細の 1 行に編集画面の文が混ざる |
+
+穴 0。テストは足していない（`.fg-note` のテストは変異ではなく実ブラウザで見つけた）。
+
+### 実ブラウザ（使い捨ての SQLite＋`artisan serve`＋Playwright）
+
+- ② の形（空いた未販売の区画 10 個の土地の契約）: 仕入れ案件の選択欄のすぐ下に黄色の理由と灰色の小さな案内（rgb(107,114,128)・11px）が出て、区画の欄は出ない
+- 仕入れ案件を選べる区画のある土地に替えると箱が消え区画の欄が出る・区画の無い土地に替えるとどちらも出ない・元に戻すとまた箱が出る
+- そのまま「更新する」で「契約情報を更新しました。」・区画は空のまま
+- ③ の形でも全文が出る
+- 1440px・375px とも箱はカードの枠の中・`main` の横のはみ出し 0・コンソールのエラー・警告 0
+- ⚠ 1 回目は保存の案内が本文と同じ黒い文字で出ていた（`.fg-note` の決まりが登録画面の `<style>` にしか無い）→ テストを先に書いて赤を確かめてから足した（`410097a1`）。今ある 4 つの注記も登録画面と同じ小さな灰色になる
+- 終わったあと一時のログインルートと使い捨ての DB を消し、作業ツリーは空
