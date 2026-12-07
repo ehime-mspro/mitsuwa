@@ -8754,6 +8754,71 @@ Bug #158 のあとに残った見えにくさを、利用者の選択（2026-12-
 
 ⚠ `origin/13.x` への push は反映のときはしていない。→ 2026-12-07 に push 済み（89798ea8 に含まれる）。
 
+## ✅ 土地の詳細に、不動産の契約の登録画面で選べない理由を出す — 本番未反映
+
+設計書（短）: @docs/superpowers/specs/2026-12-07-land-lot-unselectable-note-design.md
+実装計画（変異テスト・実ブラウザの実測記録つき）: @docs/superpowers/plans/2026-12-07-land-lot-unselectable-note.md
+
+上の Bug #159 の反映のあと、ステータスが「販売中」なのに不動産の契約の登録画面の仕入れ案件の選択肢に出ない土地がある（本番の #9。区画 1 が未販売）。仕入れ案件の詳細を開いても、なぜ出ないのか・どうすれば出るのかが分からなかった。利用者の依頼（2026-12-07「この形でお願いします」）で、区画のある土地の詳細にその理由と次にすることを 1 行で出した。
+作業場所 `.claude/worktrees/land-lot-unselectable-note`・枝 `land-lot-unselectable-note`（13.x = `89798ea8` から）。**DB 変更・ルート変更・依存の変更は無し。新しい PHP クラスが 1 つ**（`App\Support\ContractProcurementLots`。本番反映では main repo の cwd で `composer dump-autoload --no-dev --optimize` が要る）。
+
+### 直す前
+
+区画のある土地が契約の登録画面の選択肢に出ない理由は 3 つで、詳細の区画の表はステータスと「紐づいているもの」を出すが、契約の登録画面で選べるかは出していなかった。
+
+| # | 理由 | 詳細に出すか |
+|---|---|---|
+| ① | 仕入れ案件のステータスが販売中でない | 出さない（決済完了・販売済などは、契約の登録画面に出ないのがふつう） |
+| ② | 空いている（紐付けの無い）区画がどれも販売中・商談中でない | 出す |
+| ③ | 区画がどれも契約・建売・注文住宅に紐づいている | 出す |
+
+### 決めたこと（利用者の承認 2026-12-07）
+
+- 出す場所は、土地の詳細の区画の欄の見出しのすぐ下（結果の帯より前）に黄色の 1 行。どの役割にも出す（一般担当にも）
+- 出すのは、仕入れ案件が販売中で ② か ③ のときだけ
+- ② の文: 「空いている区画（1号地）がどれも販売中・商談中でないため、不動産の契約の登録画面では選べません。土地として売るときは、区画の表で区画を「販売中」にしてください。」（空いている区画の号地を「・」でつなぐ）
+- ③ の文: 「区画がどれも契約・建売・注文住宅に紐づいているため、不動産の契約の登録画面では選べません。」
+- 判定は 1 か所に置き、契約の登録画面の選択肢（`procurementChoices()`）と詳細の両方がそれを使う（Bug #41 の食い違いを作らない）。`ProcurementLotClaims` に入れない（建売・注文住宅と共用で、住宅事業は区画をステータスで絞らない＝Bug #159 の決め）
+
+### 直したこと
+
+| 区分 | 実装内容 |
+|------|---------|
+| 判定（新規） | `App\Support\ContractProcurementLots` — `SELECTABLE_STATUSES`（販売中・商談中）・`selectable()`（今の区画はステータスを問わず残し、取られていない販売中・商談中の区画を選ぶ）・`unselectableNote()`（詳細に出す 1 行か null）・文の定数 `NOT_ON_SALE`・`ALL_TAKEN` |
+| 契約の画面 | `ReContractController` — `SELECTABLE_LOT_STATUSES` は新しいクラスの定数を指す（分譲地の区画も同じ定数のまま）・`procurementChoices()` の絞り込みを `selectable()` に置き換えた（動きは同じ） |
+| 詳細 | `ProcurementController::show()` が土地のときだけ `$lotUnselectableNote` を渡す（増える問い合わせは取られている区画を引く分だけ）・`_lot_section.blade.php` に `<p id="lot-unselectable-note">` |
+| テスト | 新規 `tests/Feature/RealEstate/ContractProcurementLotsTest.php`（判定の単体と、契約の登録画面の選択肢との突き合わせ）・`tests/Feature/RealEstate/Screens/ProcurementLotUnselectableNoteTest.php`（画面） |
+
+### 検証
+
+- 足したテストは、守りのテスト（販売中・商談中の空いた区画があれば出ない・販売中でなければ出ない・契約の登録画面の選択肢は今のまま）を除き、直す前のコードで狙った理由で赤を確かめてから直した
+- 全件 **OK (6153 tests, 77054 assertions)**（PHP 8.3・`--display-phpunit-deprecations` で警告・非推奨 0。着手前は 6120 本）／ コンパイル済みビュー **330 本 / INVALID 0**
+- 変異 16 行（カナリアを含む・不動産のテスト 894 本で流した・実行役は作業場所の `.claude/route-coverage-tools/mutate/mutate_llun.py`・結果は `results-land-lot-unselectable-note*`）: すべて期待どおり・**穴 0・等価 0**。1 回目は 3 行（C0・N4・N6）で、表に無い既存のテストも同じ仕組みで落ちた・カナリアの 1 本は期待の文を定数から組むので緑のまま＝期待の書き方の誤り → 表を直して当て直し MATCH。表は計画の「実測記録」
+- 実ブラウザ（使い捨ての SQLite＋`artisan serve`＋Playwright）: 5 項目すべて OK — 区画 1 が未販売の土地で区画の欄の見出しのすぐ下に黄色の 1 行（1440px・375px とも区画の欄の枠の中・`main` の横のはみ出し 0）・空いた未販売の区画が 10 個の土地でも 375px で 6 行に折り返して枠の中・一般担当にも出る・区画を「販売中」にして保存すると 1 行が消え、契約の登録画面の仕入れ案件の選択肢に土地が出る・コンソールのエラー 0
+
+### 起きる変化（本番の見込み）
+
+- #9（販売中・区画 1 が未販売）に ② の 1 行（「空いている区画（1号地）…」）が出る。#12（販売中・区画 4 が販売中で空いている）・#7・#18（販売中でない）は出ない（設計書 §6）
+- 契約の登録・編集の選択肢と保存の確かめは変わらない
+
+### 範囲外
+
+- 一覧に印を出すこと・① を詳細に出すこと
+- 建売・注文住宅の画面で区画をステータスで絞ること（Bug #159 の範囲外のまま）
+- 契約の編集画面（今の契約の区画はステータスを問わず残るので、詳細の 1 行とは別の話）
+- 区画の無い案件（Bug #158 の「建売・注文住宅」のカードの 1 行が受け持つ）
+
+### 本番反映の手順
+
+**DB 変更・ルート変更・依存の変更は無い**（SQL は流さない）。**新しいクラスがあるので `composer dump-autoload` が要る**。どの段も利用者の一言の承認を取ってから。
+
+1. 反映の前: `git merge-base --is-ancestor 13.x land-lot-unselectable-note` と ListAgents・セッションの一覧で、13.x が進んでいないこと・13.x を動かすほかの会話が無いことを確かめる。進んでいれば枝へ取り込んで全件を流し直す
+2. 本番の読み取り（ssh・読むだけ）: 変わる 3 本（`ReContractController.php`・`ProcurementController.php`・`_lot_section.blade.php`）の md5 が今の 13.x と一致・新しい `app/Support/ContractProcurementLots.php` が無い・`laravel.log` が「Nov 18 01:45（3333 行）のまま」・区画のある土地ごとに 1 行が出る見込み
+3. `ExitWorktree(keep)` → main repo で `git checkout 13.x && git merge --ff-only land-lot-unselectable-note` → main repo の cwd で `/opt/homebrew/opt/php@8.3/bin/php /opt/homebrew/bin/composer dump-autoload --no-dev --optimize`（`ContractProcurementLots` が表に入り、作業場所のパスが 0・`vendor/bin/phpunit` が無い）
+4. `./deploy.sh`
+5. 反映の後の読み取り: 送ったファイル（アプリ 4 本と読み込みの表 2 本）の md5・変えた PHP の `php -l`・コンパイル済みビュー 331 本の lint（本番に残る `components/app-layout` を含む）・`laravel.log`・本番の PHP で `ContractProcurementLots::unselectableNote()` を区画のある土地に当てて見込みと一致すること
+6. 記録（この節に「本番反映」の表・見出しを「本番反映済み」に・「バックログ完了状況」に 1 段落）。作業場所を消す前に、作業場所の `.claude/route-coverage-tools/mutate/` の `mutate_llun.py`・`results-land-lot-unselectable-note*`（git の外）を main repo の同じ場所へ写す。push は「push して」と言われたときだけ
+
 ## バックログ完了状況
 
 優先度 1〜5 のすべてのバックログ項目が本番稼働中。周辺ビル調査は第1段（2026-08-17）・

@@ -389,3 +389,51 @@ EOF
 - [ ] **Step 4: `./deploy.sh`**
 - [ ] **Step 5: 反映の後の読み取り** — 送ったファイル（アプリ 4 本と読み込みの表 2 本）の md5・変えた PHP の `php -l`・コンパイル済みビュー 331 本の lint（本番に残る `components/app-layout` の 1 本を含む）・`laravel.log`・本番の PHP で `ContractProcurementLots::unselectableNote()` を区画のある土地に当てて Step 2 の見込みと一致すること
 - [ ] **Step 6: 記録** — BACKLOG の節に「本番反映」の表・見出しを「本番反映済み」に・「バックログ完了状況」に 1 段落。作業場所を消す前に `.claude/route-coverage-tools/mutate/` の `mutate_llun.py`・`results-land-lot-unselectable-note*` を main repo の同じ場所へ写す。push は「push して」と言われたときだけ
+
+---
+
+## 実測記録（Task 3・2026-12-07）
+
+### 全件テストとビューの lint
+
+| 見たこと | 結果 |
+|---|---|
+| 全件（`--display-phpunit-deprecations`・PHP 8.3） | **OK (6153 tests, 77054 assertions)**・4 分 52 秒・ピーク 182.00 MB・警告と非推奨 0（着手前 6120 本 → +33） |
+| コンパイル済みビューの lint | **330 本 / INVALID 0** |
+
+### 変異テスト（`.claude/route-coverage-tools/mutate/mutate_llun.py`・不動産のテスト 894 本で 1 通り約 1 分）
+
+1 回目（`results-land-lot-unselectable-note.*`）は 13 行が期待どおり、3 行（C0・N4・N6）が DIFF。3 行とも狙ったテストは落ちていて、**表の書き方の誤り**だった（穴＝緑のまま通った行は 0）。表を広げて 3 行だけ当て直し（`results-land-lot-unselectable-note.rerun-C0-N4-N6.*`）、3 行とも MATCH。**16 行すべて期待どおり・穴 0・等価 0。**
+
+| 行 | 置き換え | 落ちた本数 | 結果 |
+|---|---|---|---|
+| C0 | カナリア: ② の文の「土地として売るときは」を変える | 5 | 1 回目 DIFF → MATCH（表の誤り: 画面のテスト `test_the_note_is_shown_once_right_below_the_lot_heading` は期待の文を定数から組むので緑のまま＝正しい。文の字は Unit の 5 本が全文で固定している） |
+| N1 | `unselectableNote()` の販売中の確かめを外す | 7 | MATCH |
+| N2 | `unselectableNote()` の取られた区画を空にする | 5 | MATCH |
+| N3 | `selectable()` のステータスの確かめを外す | 18 | MATCH（Bug #159 の選択肢・保存のテストも落ちる） |
+| N4 | `selectable()` の取られた区画の確かめを外す | 10 | 1 回目 DIFF → MATCH（表の誤り: Bug #146・#159 の「取られた区画を戻った画面に残さない」「選べる区画が 1 つなら選ぶ」のテストも同じ仕組みで落ちた） |
+| N5 | `selectable()` の今の区画を残す枝を外す | 7 | MATCH |
+| N6 | `SELECTABLE_STATUSES` から商談中を外す（土地・分譲地とも） | 11 | 1 回目 DIFF → MATCH（表の誤り: 分譲地の区画のテストの土台に商談中の区画があり、定数を共用しているので分譲地の API・登録・編集のテストも落ちた） |
+| N7 | 取られていない区画が無いときも ② の文を返す（③ を外す） | 2 | MATCH |
+| N8 | 号地のつなぎ「・」→「、」 | 2 | MATCH |
+| N9 | 号地を取られていない区画でなく全区画から並べる | 1 | MATCH |
+| N10 | `procurementChoices()` の `$free` を、ステータスを販売中だけで見る無名関数に戻す（詳細と食い違う） | 3 | MATCH（突き合わせの negotiating_free の形が落ちる） |
+| N11 | `show()` の `$lotUnselectableNote` をいつも null にする | 9 | MATCH |
+| N12 | `_lot_section` の `@if($lotUnselectableNote)` を外す（`<p>` をいつも描く） | 7 | MATCH |
+| N13 | 1 行のブロックを `<div id="lot"` の前へ動かす | 1 | MATCH |
+| N14 | 1 行のブロックを結果の帯（`lot_notice`）のあとへ動かす | 1 | MATCH |
+| N15 | `@if($lotUnselectableNote)` を経営層・管理者だけにする | 1 | MATCH |
+
+### 実ブラウザ（使い捨ての SQLite ＋ `artisan serve` ＋ Playwright・作業場所でビルドした CSS）
+
+データ: 区画 1 が未販売の土地（RE-PRC-001）・空いた未販売の区画が 10 個の土地（RE-PRC-002）・経営層と一般担当。
+
+| # | 確かめたこと | 結果 |
+|---|---|---|
+| ① | RE-PRC-001 の詳細で、区画の欄の見出し「区画」のすぐ下に黄色の 1 行（背景は amber-50） | 1440px: 1 行は区画の欄（252〜1408）の中の 273〜1387・文字の右端 1361・2 行・`main` の横のはみ出し 0 ／ 375px: 区画の欄（16〜359）の中の 37〜338・文字の右端 320・5 行・はみ出し 0 |
+| ② | RE-PRC-002（10 区画）の 1 行 | 「1号地・…・10号地」を並べる・1440px で 2 行（文字の右端 1359）・375px で 6 行（文字の右端 321）・どちらもはみ出し 0 |
+| ③ | 一般担当で RE-PRC-001 の詳細 | 1 行が出る・区画の欄にボタンとフォームは無い |
+| ④ | 経営層で区画の表から区画 1 を「販売中」にして「区画を更新する」 | 「区画を更新しました。」・1 行が消える ／ 契約の登録画面で「仕入れ土地販売」を選ぶと、仕入れ案件の選択肢に「RE-PRC-001 勝山の土地」が出る（RE-PRC-002 は出ない） |
+| ⑤ | コンソール | エラー 0・警告 0 |
+
+あと片付け: サーバーを止め、一時のログインのルート（`routes/web.php`）を戻し、作業場所の `public/build`・`.playwright-mcp`・使い捨ての DB・コンパイル済みビューを消した（`git status` は空）。
