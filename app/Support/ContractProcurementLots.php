@@ -74,6 +74,10 @@ final class ContractProcurementLots
      *
      * 仕入れ案件のステータスは見ない（設計書 2026-12-07-contract-edit-lot-note §5.1）。
      * 古い契約の土地は契約があるので販売済などのことがあり、それでも理由と保存の案内は要る。
+     *
+     * ⚠ 編集画面が渡す $procurement は procurementChoices() が列を絞って読んだもので、status を持たない
+     * （読むと黙って null になる。Bug #58 の形）。ステータスを読まないこの判定だから、そのまま使える。
+     * ステータスで分ける判定（unselectableNote() など）をこのモデルに使うときは、列に status を足すか読み直す。
      */
     public static function lotlessContractNote(ReProcurement $procurement, ReContract $contract): ?string
     {

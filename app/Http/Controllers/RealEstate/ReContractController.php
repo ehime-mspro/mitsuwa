@@ -322,6 +322,7 @@ class ReContractController extends Controller
             : '';
 
         // その土地に選べる区画が無く区画の欄が隠れるときの理由（区画の選択肢と同じ決まり。設計書 2026-12-07-contract-edit-lot-note）
+        // ⚠ $currentProcurement は procurementChoices() が列を絞って読んだもので status を持たない（ステータスを読まない判定にだけ渡す）
         $lotlessNote = $legacyLotlessProcurementId !== ''
             ? ContractProcurementLots::lotlessContractNote($currentProcurement, $contract)
             : null;
