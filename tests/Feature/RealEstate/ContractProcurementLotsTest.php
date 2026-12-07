@@ -21,6 +21,18 @@ class ContractProcurementLotsTest extends RealEstateScreenTestCase
 {
     private const NOTE_1 = '空いている区画（1号地）がどれも販売中・商談中でないため、不動産の契約の登録画面では選べません。土地として売るときは、区画の表で区画を「販売中」にしてください。';
 
+    private const LOTLESS_1 = '区画を選べません。空いている区画（1号地）がどれも販売中・商談中でないためです。区画につなぐときは、仕入れ案件の詳細の区画の表で区画を「販売中」にしてから、この画面で選んでください。';
+
+    /** 区画を選んでいない契約（#21 の形）。値は contractOn() と同じで procurement_lot_id だけ null */
+    private function lotlessContractOn(ReProcurement $land): ReContract
+    {
+        return ReContract::create([
+            'department' => 'realestate', 'contract_type' => 'procurement_land', 'status' => 'contracted', 'contract_date' => '2026-09-01',
+            'property_name' => '勝山の土地', 'procurement_id' => $land->id, 'procurement_lot_id' => null, 'buyer_id' => $this->buyer()->id,
+            'contract_amount_land' => 20000000, 'cost_amount' => 20000000, 'created_by' => $this->user->id,
+        ]);
+    }
+
     /** その区画に付いた不動産の契約（ContractProcurementLotTest::contractOn() と同じ形） */
     private function contractOn(ReProcurement $land, ReProcurementLot $lot, string $status = 'contracted'): ReContract
     {
@@ -184,5 +196,85 @@ class ContractProcurementLotsTest extends RealEstateScreenTestCase
             [$first->id, $third->id],
             ContractProcurementLots::selectable($land->fresh()->lots, [$first->id], $first->id)->pluck('id')->all(),
         );
+    }
+
+    // ── 区画を選んでいない契約の編集画面に出す理由（設計書 2026-12-07-contract-edit-lot-note §5.1）──
+
+    public function test_a_lotless_contract_on_an_unsold_lot_gets_the_not_on_sale_reason(): void
+    {
+        $land = $this->landProcurement();
+        $this->procurementLot($land, ['status' => 'unsold']);
+
+        $this->assertSame(self::LOTLESS_1, ContractProcurementLots::lotlessContractNote($land->fresh(), $this->lotlessContractOn($land)));
+        $this->assertSame(self::LOTLESS_1, str_replace(':numbers', '1号地', ContractProcurementLots::LOTLESS_NOT_ON_SALE));
+    }
+
+    public function test_lotless_reason_lists_only_free_lots_in_lot_order(): void
+    {
+        $land = $this->landProcurement();
+        $this->procurementLot($land, ['lot_number' => 3, 'status' => 'unsold']);   // わざと号地の順でなく作る
+        $this->procurementLot($land, ['lot_number' => 1, 'status' => 'sold']);     // 紐付けの無い成約＝空いている
+        $this->contractOn($land, $this->procurementLot($land, ['lot_number' => 2, 'status' => 'sold']));
+
+        $this->assertSame(
+            str_replace('1号地', '1号地・3号地', self::LOTLESS_1),
+            ContractProcurementLots::lotlessContractNote($land->fresh(), $this->lotlessContractOn($land)),
+        );
+    }
+
+    public function test_a_lotless_contract_on_all_taken_lots_gets_the_all_taken_reason(): void
+    {
+        $land = $this->landProcurement();
+        $this->buildingOn($land, $this->procurementLot($land, ['lot_number' => 1, 'status' => 'on_sale']));   // 契約の前の建売
+        $this->contractOn($land, $this->procurementLot($land, ['lot_number' => 2, 'status' => 'sold']));
+
+        $this->assertSame(
+            ContractProcurementLots::LOTLESS_ALL_TAKEN,
+            ContractProcurementLots::lotlessContractNote($land->fresh(), $this->lotlessContractOn($land)),
+        );
+        $this->assertSame(
+            '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画につなぐときは、仕入れ案件の詳細で区画を足してください（足した区画は、区画を選んでいない契約・建売・注文住宅のどれかに紐づきます）。',
+            ContractProcurementLots::LOTLESS_ALL_TAKEN,
+        );
+    }
+
+    #[DataProvider('selectableStatuses')]
+    public function test_a_selectable_free_lot_gives_no_lotless_reason(string $status): void
+    {
+        $land = $this->landProcurement();
+        $this->procurementLot($land, ['lot_number' => 1, 'status' => 'unsold']);
+        $this->procurementLot($land, ['lot_number' => 2, 'status' => $status]);
+
+        $this->assertNull(ContractProcurementLots::lotlessContractNote($land->fresh(), $this->lotlessContractOn($land)));
+    }
+
+    public function test_the_land_status_is_not_looked_at(): void
+    {
+        $land = $this->landProcurement(['status' => 'sold']);
+        $this->procurementLot($land, ['status' => 'unsold']);
+
+        $this->assertSame(self::LOTLESS_1, ContractProcurementLots::lotlessContractNote($land->fresh(), $this->lotlessContractOn($land)));
+        $this->assertNull(ContractProcurementLots::unselectableNote($land->fresh()), '土地の詳細の 1 行は今どおり販売中でなければ出ない');
+    }
+
+    public function test_a_contract_with_a_lot_or_on_another_land_gets_no_lotless_reason(): void
+    {
+        $land = $this->landProcurement();
+        $held = $this->procurementLot($land, ['lot_number' => 1, 'status' => 'sold']);
+        $this->procurementLot($land, ['lot_number' => 2, 'status' => 'unsold']);
+        $other = $this->landProcurement(['procurement_code' => 'RE-PRC-002', 'property_name' => '石井の土地']);
+        $elsewhere = $this->lotlessContractOn($other);
+
+        $this->assertNull(ContractProcurementLots::lotlessContractNote($land->fresh(), $this->contractOn($land, $held)), '区画を選んでいる契約');
+        $this->assertNull(ContractProcurementLots::lotlessContractNote($land->fresh(), $elsewhere), 'ほかの土地の契約');
+        $this->assertNull(ContractProcurementLots::lotlessContractNote($other->fresh(), $elsewhere), '区画の無い土地');
+    }
+
+    public function test_an_estimation_order_does_not_take_a_lot_for_the_lotless_reason(): void
+    {
+        $land = $this->landProcurement();
+        $this->orderOn($land, $this->procurementLot($land, ['status' => 'unsold']), 'estimation');
+
+        $this->assertSame(self::LOTLESS_1, ContractProcurementLots::lotlessContractNote($land->fresh(), $this->lotlessContractOn($land)));
     }
 }

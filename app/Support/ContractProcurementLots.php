@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\LotStatus;
 use App\Enums\ProcurementStatus;
+use App\Models\ReContract;
 use App\Models\ReProcurement;
 use App\Models\ReProcurementLot;
 use Illuminate\Support\Collection;
@@ -31,6 +32,12 @@ final class ContractProcurementLots
     /** ③ 区画がどれも契約・建売・注文住宅に紐づいている */
     public const ALL_TAKEN = '区画がどれも契約・建売・注文住宅に紐づいているため、不動産の契約の登録画面では選べません。';
 
+    /** 区画を選んでいない契約の編集画面の ②（:numbers は「1号地・3号地」の形。設計書 2026-12-07-contract-edit-lot-note §3） */
+    public const LOTLESS_NOT_ON_SALE = '区画を選べません。空いている区画（:numbers）がどれも販売中・商談中でないためです。区画につなぐときは、仕入れ案件の詳細の区画の表で区画を「販売中」にしてから、この画面で選んでください。';
+
+    /** 区画を選んでいない契約の編集画面の ③（足した区画は Bug #146 で区画を選んでいないもののどれかにつながる） */
+    public const LOTLESS_ALL_TAKEN = '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画につなぐときは、仕入れ案件の詳細で区画を足してください（足した区画は、区画を選んでいない契約・建売・注文住宅のどれかに紐づきます）。';
+
     /**
      * $lots のうち、不動産の契約で選べる区画（今の区画 $heldLotId と、取られていない販売中・商談中の区画）。並びは $lots のまま。
      *
@@ -57,16 +64,52 @@ final class ContractProcurementLots
             return null;
         }
 
-        $taken = ProcurementLotClaims::takenLotIds([$procurement->id]);
-        if (self::selectable($lots, $taken)->isNotEmpty()) {
+        return self::reasonWhenNoneSelectable($lots, ProcurementLotClaims::takenLotIds([$procurement->id]), self::NOT_ON_SALE, self::ALL_TAKEN);
+    }
+
+    /**
+     * 不動産の契約の編集画面で、区画を選んでいない古い契約（#21 の形）に出す理由。出さないときは null。
+     * 区画の選択肢（ReContractController::procurementChoices($contract)）が空になり、区画の欄が隠れるときだけ返す
+     * （同じ決まりで判定する。Bug #41）。
+     *
+     * 仕入れ案件のステータスは見ない（設計書 2026-12-07-contract-edit-lot-note §5.1）。
+     * 古い契約の土地は契約があるので販売済などのことがあり、それでも理由と保存の案内は要る。
+     */
+    public static function lotlessContractNote(ReProcurement $procurement, ReContract $contract): ?string
+    {
+        $lots = $procurement->lots;
+        if ($contract->getRawOriginal('procurement_lot_id') !== null
+            || (int) $contract->getRawOriginal('procurement_id') !== (int) $procurement->id
+            || $lots->isEmpty()) {
             return null;
         }
 
-        $free = $lots->filter(fn (ReProcurementLot $lot) => ! in_array((int) $lot->id, $taken, true));
-        if ($free->isEmpty()) {
-            return self::ALL_TAKEN;
+        return self::reasonWhenNoneSelectable(
+            $lots,
+            ProcurementLotClaims::takenLotIds([$procurement->id], $contract),
+            self::LOTLESS_NOT_ON_SALE,
+            self::LOTLESS_ALL_TAKEN,
+        );
+    }
+
+    /**
+     * 選べる区画が 1 つも無いときの理由（土地の詳細の 1 行と契約の編集画面で共用）。選べる区画があれば null。
+     * 取られていない区画が無ければ $allTaken、あれば $notOnSale に空いている区画の号地（区画の並びで「・」でつなぐ）。
+     *
+     * @param  Collection<int, ReProcurementLot>  $lots
+     * @param  array<int, int>  $takenLotIds
+     */
+    private static function reasonWhenNoneSelectable(Collection $lots, array $takenLotIds, string $notOnSale, string $allTaken): ?string
+    {
+        if (self::selectable($lots, $takenLotIds)->isNotEmpty()) {
+            return null;
         }
 
-        return str_replace(':numbers', $free->map(fn (ReProcurementLot $lot) => $lot->lot_number . '号地')->implode('・'), self::NOT_ON_SALE);
+        $free = $lots->filter(fn (ReProcurementLot $lot) => ! in_array((int) $lot->id, $takenLotIds, true));
+        if ($free->isEmpty()) {
+            return $allTaken;
+        }
+
+        return str_replace(':numbers', $free->map(fn (ReProcurementLot $lot) => $lot->lot_number . '号地')->implode('・'), $notOnSale);
     }
 }
