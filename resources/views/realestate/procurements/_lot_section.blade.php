@@ -10,7 +10,9 @@
      ⚠ 表は列の幅を中身で決める（既定の table-layout）。長い値は表を広げ、横スクロールの枠の中でスクロールする（MobileLayoutTest）。
      ⚠ 区画を選んでいない契約・建売・契約以降の注文住宅がある土地は、追加のフォームにステータスの欄の代わりに紐づけるものを出す
        （1 件なら案内と hidden、2 件以上なら選択欄。ステータスはサーバーが決める。設計書 2026-11-22-lot-link-on-add の決まり 1・2）。
-       開いたときの候補は hidden の lot_link_candidates で送る（顔ぶれが変わったら断る。決まり 5）。 --}}
+       開いたときの候補は hidden の lot_link_candidates で送る（顔ぶれが変わったら断る。決まり 5）。
+     ⚠ 見出しの下の黄色の 1 行＝不動産の契約の登録画面で選べない理由（ContractProcurementLots。$lotUnselectableNote が null なら出さない。
+       設計書 2026-12-07-land-lot-unselectable-note）。 --}}
 @php
     $canEditLot = auth()->user()->role->isManagerOrAbove();
     $canDeleteLot = auth()->user()->role->isExecutive();
@@ -31,6 +33,10 @@
         <span class="w-1 h-5 bg-emerald-600 rounded-sm"></span>
         <h2 class="text-base font-bold text-gray-900">区画</h2>
     </div>
+
+    @if($lotUnselectableNote)
+    <p id="lot-unselectable-note" class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900">{{ $lotUnselectableNote }}</p>
+    @endif
 
     @if(session('lot_notice'))
     <div id="lot-notice" role="status" class="mb-4 flex items-center gap-2 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200">

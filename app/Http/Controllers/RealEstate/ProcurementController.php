@@ -16,6 +16,7 @@ use App\Services\RealEstate\ProcurementConversionRefused;
 use App\Services\RealEstate\ProcurementToProjectConverter;
 use App\Services\RealEstate\ProcurementListRow;
 use App\Services\RealEstate\ProcurementListService;
+use App\Support\ContractProcurementLots;
 use App\Support\DeletionBlockers;
 use App\Support\ProcurementLotClaims;
 use App\Support\ProcurementLotLinks;
@@ -207,10 +208,13 @@ class ProcurementController extends Controller
         //   区画が 1 つ以上あれば「いちばん大きい号地＋1」・面積と販売価格は空
         // - $lotLinks: 区画を足すときに紐づけるもの（区画を選んでいない契約・建売・契約以降の注文住宅。設計書 2026-11-22-lot-link-on-add）
         //   ／ $lotLinkFingerprint: 開いたときの候補（追加のフォームの hidden。登録のときに今の候補と比べる）
+        // - $lotUnselectableNote: 見出しの下の黄色の 1 行（販売中なのに不動産の契約の登録画面で選べない理由。出さないときは null。
+        //   判定は契約の登録画面の選択肢と同じ ContractProcurementLots。設計書 2026-12-07-land-lot-unselectable-note）
         $lots              = $procurement->property_type?->isLandOnly() ? $procurement->lots : collect();
         $lotBlockers       = DeletionBlockers::forEachProcurementLotId($lots->pluck('id')->all());
         $lotLinks          = $procurement->property_type?->isLandOnly() ? ProcurementLotLinks::candidates($procurement) : [];
         $lotLinkFingerprint = ProcurementLotLinks::fingerprint($lotLinks);
+        $lotUnselectableNote = $procurement->property_type?->isLandOnly() ? ContractProcurementLots::unselectableNote($procurement) : null;
         $lotCreateDefaults = $lots->isEmpty()
             ? [
                 'lot_number'    => 1,
@@ -239,7 +243,7 @@ class ProcurementController extends Controller
             'costAliasMap', 'costSkipList', 'costSubtotalKws',
             'deletionBlockers', 'deletionBlockersSummary',
             'schedule', 'scheduleCanEdit',
-            'lots', 'lotBlockers', 'lotCreateDefaults', 'lotLinks', 'lotLinkFingerprint', 'conversionRefusal',
+            'lots', 'lotBlockers', 'lotCreateDefaults', 'lotLinks', 'lotLinkFingerprint', 'lotUnselectableNote', 'conversionRefusal',
             'housingLinks', 'procurementInUse'
         ));
     }
