@@ -673,8 +673,9 @@ class ReContractController extends Controller
      *
      * ⚠ 取られているかは紐付けで決める（ProcurementLotClaims）。新しく選べるかは、それに加えて区画のステータスで決める
      *   （SELECTABLE_LOT_STATUSES。住宅事業の選択肢は絞らない。設計書 2026-12-07）。
-     * ⚠ 区画のある土地ごとに selectableLots() を呼ぶと 1 件 5 問い合わせになるので、区画と原価をまとめて読み、
-     *   取られている区画は takenLotIds() を 1 回だけ引いて PHP で外す。
+     * ⚠ ProcurementLotClaims::selectableLots() は使わない。区画のある土地ごとに呼ぶと 1 件 5 問い合わせになるうえ、
+     *   ステータスで絞らない（住宅事業と共用）ので、置き換えると未販売・成約の区画がまた選べるようになる。
+     *   区画と原価をまとめて読み、取られている区画は takenLotIds() を 1 回だけ引いて PHP で外し、ステータスでも絞る。
      *
      * @return array{0: Collection<int, ReProcurement>, 1: array<string, list<array{id: int, label: string, selling_price: ?int, cost_amount: ?int}>>}
      */
@@ -693,7 +694,8 @@ class ReContractController extends Controller
         $lotted = $candidates->filter(fn (ReProcurement $p) => $p->lots->isNotEmpty());
         $taken = ProcurementLotClaims::takenLotIds($lotted->pluck('id')->all(), $current);
         // 今の区画は、ほかにも付いていても残す（同時の保存でだけ起きる食い違ったデータでも、選択欄から消さず、そのまま保存できるように。
-        // ProcurementLotClaims::selectableLots() と同じ。Bug #130・最後の点検の M1）
+        // Bug #130・最後の点検の M1）。⚠ selectableLots() と同じなのは「今の区画を残す」点だけ。ステータスで絞る点は違う
+        // （selectableLots() は住宅事業と共用で、住宅事業は絞らない）。selectableLots() に置き換えると、未販売・成約の区画がまた選べるようになる
         $held = $this->idOf($current?->getRawOriginal('procurement_lot_id'));
 
         $options = [];
