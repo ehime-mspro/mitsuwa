@@ -26,6 +26,35 @@ use Illuminate\Support\Collection;
  */
 final class HousingProcurementLots
 {
+    /** 注文住宅の 2 画面で、区画の欄が隠れるときに出す理由（土地の区画がどれもほかに取られている） */
+    public const LOTLESS_ALL_TAKEN = '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画を選ぶときは、仕入れ案件の詳細で区画を足してから、この画面を開き直して選んでください。';
+
+    /**
+     * 区画を選んでいない注文住宅の 2 画面（編集・契約一覧から開く契約の編集）で、区画の欄が隠れるときに出す理由。
+     * 出さないときは null（設計書 2026-12-08-housing-lotless-note-design.md §5.1）。
+     *
+     * 出すのは、保存済みの土地元がこの仕入れ案件・保存済みの区画が無い・その土地に区画がある・区画の選択肢が 1 つも無い、のとき。
+     * - 区画の選択肢は lotOptions() をそのまま読む（画面の選択欄・API と同じ一覧から決める。Bug #41）
+     * - 住宅事業は区画をステータスで絞らない（未販売・成約でも、取られていなければ選べる）。不動産の契約の
+     *   ContractProcurementLots を使い回さない（あちらは販売中・商談中に絞る。Bug #159）
+     * - 土地が読み取り専用か（契約以降か）は見ない（出すかは呼ぶ側のコントローラが決める）
+     *
+     * ⚠ 持ち主の「今」は保存済みの値（getRawOriginal()）で読む（入力エラーで戻った画面でも、保存済みの紐付けで決める）。
+     */
+    public static function lotlessNote(ReProcurement $procurement, HsCustomOrder $order): ?string
+    {
+        if ($order->getRawOriginal('land_source_type') !== 'procurement'
+            || self::digits($order->getRawOriginal('re_procurement_id')) !== (int) $procurement->id
+            || self::digits($order->getRawOriginal('re_procurement_lot_id')) !== null) {
+            return null;
+        }
+        if (! ReProcurementLot::where('procurement_id', $procurement->id)->exists()) {
+            return null;
+        }
+
+        return self::lotOptions($procurement, $order) === [] ? self::LOTLESS_ALL_TAKEN : null;
+    }
+
     /**
      * 区画の選択肢から外す区画の id: 取られている区画のうち、$current が今持っていないもの。
      *
