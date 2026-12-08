@@ -644,6 +644,67 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
         $this->assertSame([$second->id, 10000000, 10000000], [$saved->procurement_lot_id, $saved->contract_amount_land, $saved->cost_amount]);
     }
 
+    /**
+     * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
+     *   区画の変え方（unsold・sold・taken）・断りの文・選び直しの前の手順（手で打った土地の契約額）・戻った画面の土地の契約額
+     */
+    public static function singleLotLosses(): array
+    {
+        $losses = [
+            '未販売' => ['unsold', 'この区画（1号地）はステータスが「未販売」のため選べません。販売中・商談中の区画を選んでください。'],
+            '成約' => ['sold', 'この区画（1号地）はステータスが「成約」のため選べません。販売中・商談中の区画を選んでください。'],
+            '契約に取られた' => ['taken', 'この区画（1号地）は契約「勝山の土地（山田 太郎 様）」に紐づいています。ほかの区画を選んでください。'],
+        ];
+        $cases = [];
+        foreach ($losses as $name => [$change, $message]) {
+            $cases[$name . '・自動で入った値のまま'] = [$change, $message, '', ''];
+            $cases[$name . '・手で打った土地の契約額'] = [$change, $message, ' data.amountLand = "21000000";', '21000000'];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * 区画が 1 つの土地で、画面を開いたあとでその区画が販売中でなくなる（か取られる）と、土地ごと登録画面の選択肢から消える。
+     * 古い画面から送ると断り、戻った画面は土地・区画と、その土地と区画が自動で入れた値（物件名・所在地・土地の契約額・原価）を外す
+     * （手で打った値・買主・契約日は残す。Bug #159 の最後の点検で後回しにした穴・Bug #158 の範囲外の同じ穴）
+     */
+    #[DataProvider('singleLotLosses')]
+    public function test_a_single_lot_land_that_lost_its_lot_after_the_screen_opened_drops_out(string $change, string $message, string $typed, string $expectedLand): void
+    {
+        $land = $this->landWithCost();
+        $lot = $this->procurementLot($land, ['lot_number' => 1, 'selling_price' => 20000000]);
+        $url = $this->createUrl();
+        $stale = $this->completed($this->createForm($this->htmlOf($url), $land, $typed), '佐藤');
+        $buyerId = $stale['fields']['buyer_id'];
+        $this->assertSame([(string) $lot->id, $expectedLand === '' ? '20000000' : $expectedLand, '30000000', $land->property_name, $land->address],
+            [...$this->lotAndAmounts($stale), $stale['fields']['property_name'] ?? null, $stale['fields']['address'] ?? null],
+            'テストの前提（区画が 1 つなので選ばれ、原価は全額・物件名と所在地は原価の API が入れる）');
+
+        if ($change === 'taken') {
+            $this->contractOn($land, $lot);   // 開いたあとで、ほかの人が区画 1 の契約を登録した
+        } else {
+            $lot->update(['status' => $change]);
+        }
+        $contractsBefore = ReContract::count();
+        $lotBefore = [$lot->fresh()->status, ReContract::where('procurement_lot_id', $lot->id)->pluck('id')->all()];
+
+        $html = $this->landed($this->submit($stale, $url));
+
+        $this->assertErrorItem($html, $message);
+        $this->assertSame($contractsBefore, ReContract::count(), '選べない区画に契約が保存された');
+        $this->assertSame($lotBefore, [$lot->fresh()->status, ReContract::where('procurement_lot_id', $lot->id)->pluck('id')->all()], '区画のステータスか紐付けが変わった');
+        $this->assertStringNotContainsString('<option value="' . $land->id . '">', $html, '選べる区画の無くなった土地が選択肢に残っている');
+
+        // 戻った画面はそのまま組め（x-model の値が選択肢に無い形にしない）、土地と区画・それが自動で入れた値は外れ、手で打った値は残る。
+        // 区画の選択欄は、土地を選んでいないと :disabled で送られない（null）
+        $again = $this->browserForm($html, 'action="' . route('realestate.contracts.store') . '"', 'contractForm');
+        $this->assertSame(['', null, $expectedLand, '', '', ''],
+            [$again['fields']['procurement_id'] ?? null, ...$this->lotAndAmounts($again), $again['fields']['property_name'] ?? null, $again['fields']['address'] ?? null],
+            '戻った画面が土地・区画か、それが自動で入れた値（物件名・所在地・土地の契約額・原価）を残している');
+        $this->assertSame(['2026-10-01', $buyerId], [$again['fields']['contract_date'] ?? null, $again['fields']['buyer_id'] ?? null], '買主・契約日が消えた');
+    }
+
     #[DataProvider('lotIdPrefixes')]
     public function test_a_hand_crafted_unsold_land_lot_is_refused(string $prefix): void
     {
