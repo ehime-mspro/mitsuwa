@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\HousingLandSourceType;
 use App\Models\HsCustomOrder;
 use App\Models\HsProperty;
 use App\Models\ReProcurement;
@@ -43,7 +44,7 @@ final class HousingProcurementLots
      */
     public static function lotlessNote(ReProcurement $procurement, HsCustomOrder $order): ?string
     {
-        if ($order->getRawOriginal('land_source_type') !== 'procurement'
+        if ($order->getRawOriginal('land_source_type') !== HousingLandSourceType::Procurement->value
             || self::digits($order->getRawOriginal('re_procurement_id')) !== (int) $procurement->id
             || self::digits($order->getRawOriginal('re_procurement_lot_id')) !== null) {
             return null;
