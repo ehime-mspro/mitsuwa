@@ -341,8 +341,15 @@ class HsContractListController extends Controller
         $computedLandCost = HousingLandCost::forLink($hsCustomOrder->land_source_type?->value, $hsCustomOrder->re_project_lot_id,
             $hsCustomOrder->re_procurement_id, $hsCustomOrder->re_procurement_lot_id);
 
+        // 区画を選んでいない注文住宅の土地で、区画がどれもほかに取られているときの理由（区画の欄が隠れる代わりに出す。
+        // 注文住宅の編集画面と同じ判定）。土地が読み取り専用（契約以降）の画面には区画の欄も選択欄も無いので出さない。
+        // ⚠ procurement は上で読み込んだリレーション（列を絞っていない）。列を絞ったモデルを渡さない（Bug #58 の形）
+        $lotlessNote = ! $hsCustomOrder->isLandLockedByContract() && $hsCustomOrder->procurement !== null
+            ? HousingProcurementLots::lotlessNote($hsCustomOrder->procurement, $hsCustomOrder)
+            : null;
+
         return view('housing.contracts.edit-custom-order', compact(
-            'hsCustomOrder', 'staffUsers', 'buyers', 'procurements', 'projectLots', 'projectLotId', 'procurementLotSelection', 'computedLandCost'
+            'hsCustomOrder', 'staffUsers', 'buyers', 'procurements', 'projectLots', 'projectLotId', 'procurementLotSelection', 'computedLandCost', 'lotlessNote'
         ));
     }
 

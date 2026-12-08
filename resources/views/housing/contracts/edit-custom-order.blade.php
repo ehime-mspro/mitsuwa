@@ -510,6 +510,15 @@
                             <a class="hc-land-link" :href="procurementUrls[reProcurementId]" target="_blank" rel="noopener">→ 仕入れ案件を開く</a>
                         </template>
                     </div>
+                    {{-- 区画を選んでいない注文住宅の土地で、区画がどれもほかに取られているときの理由と保存の案内
+                         （下の区画の欄が隠れるとき、その中の案内の代わりに出す） --}}
+                    @if(($lotlessNote ?? null) !== null)
+                        @include('housing._lotless_note', [
+                            'note' => $lotlessNote,
+                            'saveNote' => '区画を選ばずに保存すると、今のまま（区画なし）で保存します。',
+                            'class' => 'hc-field',
+                        ])
+                    @endif
                     {{-- 土地の区画（選んだ土地に選べる区画があるときだけ。:selected で今の区画を選ぶ。Top trap #3）。
                          ⚠ HTML の required は付けない（必須はサーバが決める。決めたこと 9）。この画面は区画の販売済を動かさない
                          （ステータスを変えないので。区画を取るのは保存済みのステータスが「契約」以降のときだけで、そのときは読み取り専用） --}}

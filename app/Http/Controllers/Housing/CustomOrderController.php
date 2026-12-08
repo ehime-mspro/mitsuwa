@@ -190,7 +190,14 @@ class CustomOrderController extends Controller
 
         $buyers = Buyer::selectableForHousing($customOrder->customer_id);
 
-        return view('housing.custom-orders.edit', compact('customOrder', 'projectsForJs', 'procurementsForJs', 'lotSelection', 'procurementLotSelection', 'computedLandCost', 'buyers'));
+        // 区画を選んでいない注文住宅の土地で、区画がどれもほかに取られているときの理由（区画の欄が隠れる代わりに出す）。
+        // 土地が読み取り専用（契約以降）の画面には区画の欄も選択欄も無いので出さない。
+        // ⚠ procurement は上で読み込んだリレーション（列を絞っていない）。列を絞ったモデルを渡さない（Bug #58 の形）
+        $lotlessNote = ! $customOrder->isLandLockedByContract() && $customOrder->procurement !== null
+            ? HousingProcurementLots::lotlessNote($customOrder->procurement, $customOrder)
+            : null;
+
+        return view('housing.custom-orders.edit', compact('customOrder', 'projectsForJs', 'procurementsForJs', 'lotSelection', 'procurementLotSelection', 'computedLandCost', 'buyers', 'lotlessNote'));
     }
 
     /**
