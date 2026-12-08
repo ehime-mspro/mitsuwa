@@ -771,19 +771,21 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
         $this->assertSame([$first->id, '更新します'], [$contract->fresh()->procurement_lot_id, $contract->fresh()->memo]);
     }
 
-    public function test_the_edit_refuses_switching_to_an_unsold_land_lot(): void
+    /** 編集で、今の区画から販売中・商談中でない区画へ付け替えるのは、未販売でも成約でも断る（今の区画だけがステータスを問わない） */
+    #[DataProvider('offSaleStatuses')]
+    public function test_the_edit_refuses_switching_to_an_off_sale_land_lot(string $status, string $label): void
     {
         [$land, $first, $second] = $this->twoLotLand();
         $contract = $this->contractOn($land, $first);
-        $second->update(['status' => 'unsold']);
+        $second->update(['status' => $status]);
         $url = route('realestate.contracts.edit', $contract);
         $form = $this->browserForm($this->htmlOf($url), $this->editNeedle($contract), 'contractEditForm');
 
         $html = $this->landed($this->submit($this->fill($form, ['procurement_lot_id' => (string) $second->id]), $url));
 
-        $this->assertErrorItem($html, $this->notSelectable(2, '未販売'));
+        $this->assertErrorItem($html, $this->notSelectable(2, $label));
         $this->assertSame($first->id, $contract->fresh()->procurement_lot_id);
-        $this->assertSame(LotStatus::Unsold, $second->fresh()->status);
+        $this->assertSame($status, $second->fresh()->status->value);
         $again = $this->browserForm($html, $this->editNeedle($contract), 'contractEditForm');
         $this->assertSame(['', '20000000', '20000000'], $this->lotAndAmounts($again), '戻った画面が選べない区画を選んだまま描いている');
     }
