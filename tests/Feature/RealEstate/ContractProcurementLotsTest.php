@@ -21,7 +21,7 @@ class ContractProcurementLotsTest extends RealEstateScreenTestCase
 {
     private const NOTE_1 = '空いている区画（1号地）がどれも販売中・商談中でないため、不動産の契約の登録画面では選べません。土地として売るときは、区画の表で区画を「販売中」にしてください。';
 
-    private const LOTLESS_1 = '区画を選べません。空いている区画（1号地）がどれも販売中・商談中でないためです。区画につなぐときは、仕入れ案件の詳細の区画の表で区画を「販売中」にしてから、この画面で選んでください。';
+    private const LOTLESS_1 = '区画を選べません。空いている区画（1号地）がどれも販売中・商談中でないためです。区画につなぐときは、仕入れ案件の詳細の区画の表で区画を「販売中」にしてから、この画面を開き直して選んでください。';
 
     /** 区画を選んでいない契約（#21 の形）。値は contractOn() と同じで procurement_lot_id だけ null */
     private function lotlessContractOn(ReProcurement $land): ReContract
