@@ -206,6 +206,7 @@
 - 詳細の要約のカードの部品化（分譲地と共用にするか写すか）。
 - 「操作ボタン表示」の初期値（分譲地は隠す）と、入力エラーで戻ったときに開いておくか。
 - 走査のテスト（`VisibleTargetGateScanTest`・`LongUnbrokenValueWrapTest`・`CsrfTokenReadAtSendScanTest`・`MobileLayoutTest`・`LayoutMeasuringScriptTest`）を緑に保つための書き方（横スクロールのヒントを使うなら分類に足す）。
+- 「紐付けが外れたら区画はいつも販売中」を前提にした今のテスト（契約・建売・注文住宅の削除や付け替えのテスト）の書き直し。§3.2 の 5 で、案件が販売中より前なら未販売になる。どのテストかは作るときに数える（設計書を読んだ別の担当の指摘・2026-12-09）。
 - 今の `#lot`・`#lot-notice`・`#lot-new-link` などの id を見るテスト（下の 10 本）の書き直し。id は新しい画面でも同じ名前を使ってよい。
   - `Housing/Screens/StaleLotLinkEditTest`・`RealEstate/ContractProcurementLotsTest`・`RealEstate/Screens/` の `ContractProcurementLotTest`・`LandLotDisplayTest`・`ProcurementConversionTest`・`ProcurementLotLinkScreensTest`・`ProcurementLotScreensTest`・`ProcurementLotUnselectableNoteTest`・`RealEstateScreenTestCase`・`VisibleTargetGateScanTest`
 
