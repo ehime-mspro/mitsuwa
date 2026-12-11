@@ -204,7 +204,7 @@ class ProcurementController extends Controller
 
         // 土地の区画（土地のときだけ欄を出す。1 案件に何区画でも。設計書 §5.1）
         // - $lots: 号地の順 ／ $lotBlockers: 区画 id → その区画に紐づいているもの（削除を断る理由と同じ。DeletionBlockers）
-        // - $lotCreateDefaults: 追加のフォームの初期値。区画が無いときだけ土地面積・想定販売価格（土地）。ステータスはいつも販売中
+        // - $lotCreateDefaults: 追加のフォームの初期値。区画が無いときだけ土地面積・想定販売価格（土地）。ステータスは案件のステータスで決める（販売中より前は未販売・売っているなら販売中）
         //   （区画を選んでいない契約などがある土地は、ステータスの欄の代わりに紐づけるものを出し、ステータスはサーバーが決める）。
         //   区画が 1 つ以上あれば「いちばん大きい号地＋1」・面積と販売価格は空
         // - $lotLinks: 区画を足すときに紐づけるもの（区画を選んでいない契約・建売・契約以降の注文住宅。設計書 2026-11-22-lot-link-on-add）
@@ -221,13 +221,13 @@ class ProcurementController extends Controller
                 'lot_number'    => 1,
                 'area_sqm'      => $procurement->land_area_sqm,
                 'selling_price' => $procurement->target_selling_price_land,
-                'status'        => LotStatus::OnSale->value,
+                'status'        => LotStatusAutomation::unsoldLotStatus($procurement->status)->value,
             ]
             : [
                 'lot_number'    => (int) $lots->max('lot_number') + 1,
                 'area_sqm'      => null,
                 'selling_price' => null,
-                'status'        => LotStatus::OnSale->value,
+                'status'        => LotStatusAutomation::unsoldLotStatus($procurement->status)->value,
             ];
         // 「分譲地に変える」を押せない理由（変えられるなら null）。画面はこの値だけを見る（サービスを自分では呼ばない）
         $conversionRefusal = ProcurementToProjectConverter::refusal($procurement);

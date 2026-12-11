@@ -312,6 +312,50 @@ class ProcurementLotLinkScreensTest extends RealEstateScreenTestCase
         $this->assertSame($otherLotId, (int) $contract->fresh()->procurement_lot_id);
     }
 
+    public static function buildingWithoutContractByCaseStatus(): array
+    {
+        return [
+            '決済完了' => ['settled', 'unsold', '未販売'],
+            '販売中' => ['selling', 'on_sale', '販売中'],
+        ];
+    }
+
+    /** 契約の無い建売につなぐ区画のステータスは案件のステータスで決まる（指紋もこの値で組まれる） */
+    #[DataProvider('buildingWithoutContractByCaseStatus')]
+    public function test_a_building_without_a_contract_is_linked_by_case_status(string $caseStatus, string $lotStatus, string $label): void
+    {
+        $land = $this->landProcurement(['status' => $caseStatus]);
+        $property = $this->building($land, 'HS-001', false);
+        $url = $this->detailUrl($land);
+
+        $detail = $this->htmlOf($url);
+        $form = $this->parseForm($detail, self::CREATE);
+        $this->assertSame('property:' . $property->id . '=' . $lotStatus, $form['fields']['lot_link_candidates'] ?? null);
+        $this->assertStringContainsString(e('この区画は建売物件「HS-001 勝山の建売」に紐づけます（区画のステータスは「' . $label . '」になります）。'), $detail);
+
+        $this->landed($this->submit($form, $url));
+
+        $lot = ReProcurementLot::where('procurement_id', $land->id)->sole();
+        $this->assertSame([$lotStatus, $lot->id], [$lot->status->value, $property->fresh()->re_procurement_lot_id]);
+    }
+
+    /** 画面を開いたあとで案件が販売中になったら、候補の指紋が変わり断る（画面の「（区画は未販売）」と違う値で保存しない） */
+    public function test_the_case_turning_selling_after_opening_is_link_stale(): void
+    {
+        $land = $this->landProcurement(['status' => 'settled']);
+        $property = $this->building($land, 'HS-001', false);
+        $url = $this->detailUrl($land);
+        $form = $this->parseForm($this->htmlOf($url), self::CREATE);
+        $this->assertSame('property:' . $property->id . '=unsold', $form['fields']['lot_link_candidates'] ?? null);
+
+        $land->update(['status' => 'selling']);
+        $html = $this->landed($this->submit($form, $url));
+
+        $this->assertErrorItem($html, self::STALE);
+        $this->assertSame(0, ReProcurementLot::count());
+        $this->assertNull($property->fresh()->re_procurement_lot_id);
+    }
+
     /** B2: 開いたあとで、契約の無い建売に契約が付いた（画面は「区画は販売中」と出していた）→ 顔ぶれが変わった文で断る */
     public function test_a_contract_added_to_a_building_after_opening_is_refused(): void
     {

@@ -332,6 +332,31 @@ class ProjectScreensTest extends RealEstateScreenTestCase
     }
 
     /** 区画 2 号地を選ぶ JS */
+    public static function addStatusByCaseStatus(): array
+    {
+        return [
+            '決済完了' => ['settled', 'unsold'],
+            '販売中' => ['selling', 'on_sale'],
+        ];
+    }
+
+    /** 区画の追加の初期のステータスは案件のステータスで決まる（選択欄も、追加後のリセットの値も同じ） */
+    #[DataProvider('addStatusByCaseStatus')]
+    public function test_the_lot_add_starts_unsold_before_selling(string $caseStatus, string $expected): void
+    {
+        $project = $this->project(['status' => $caseStatus]);
+        $html = $this->htmlOf(route('realestate.projects.lots', $project));
+
+        $this->assertSame(1, preg_match('/<select id="add-status"[^>]*>(.*?)<\/select>/su', $html, $m), '追加の選択欄が無い');
+        preg_match_all('/<option value="([^"]*)"([^>]*)>/u', $m[1], $options, PREG_SET_ORDER);
+        $selected = array_values(array_map(fn (array $o) => $o[1], array_filter($options, fn (array $o) => str_contains($o[2], 'selected'))));
+        $this->assertSame([$expected], $selected);
+
+        $run = $this->driveAlpine($html, 'lotManager', 'lotManager()', '', [], true, ['data.newLot.status']);
+        $this->assertSame([$expected], $run['evaluated']);
+        $this->assertStringContainsString("document.getElementById('add-status').value = " . json_encode($expected) . ';', $html, '追加後のリセットの値が初期値と違う');
+    }
+
     private const LOT_2 = 'data.lots.find(function (l) { return l.lot_number === 2; })';
 
     public function test_a_lot_added_on_the_lot_screen_that_fails_when_resyncing_leaves_no_lot(): void

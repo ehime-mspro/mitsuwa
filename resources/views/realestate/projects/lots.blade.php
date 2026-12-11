@@ -75,10 +75,10 @@
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">ステータス</label>
                     <select id="add-status" class="w-full h-9 px-2 border border-gray-300 rounded-md text-sm bg-white focus:border-emerald-500 focus:outline-none">
-                        <option value="unsold">未販売</option>
-                        <option value="on_sale">販売中</option>
-                        <option value="negotiating">商談中</option>
-                        <option value="sold">成約</option>
+                        <option value="unsold" @selected($newLotStatus === 'unsold')>未販売</option>
+                        <option value="on_sale" @selected($newLotStatus === 'on_sale')>販売中</option>
+                        <option value="negotiating" @selected($newLotStatus === 'negotiating')>商談中</option>
+                        <option value="sold" @selected($newLotStatus === 'sold')>成約</option>
                     </select>
                 </div>
                 <div>
@@ -306,7 +306,7 @@ function lotManager() {
         message: '',
         editingLot: null,
         editLotData: {},
-        newLot: { lot_number: '', area_sqm: '', selling_price: '', status: 'unsold', notes: '' },
+        newLot: { lot_number: '', area_sqm: '', selling_price: '', status: @json($newLotStatus), notes: '' },
         lotBaseUrl: '{{ url("/realestate/projects/" . $project->id . "/lots") }}',
         drawingBaseUrl: '{{ url("/realestate/projects/" . $project->id . "/drawings") }}',
 
@@ -389,7 +389,7 @@ function lotManager() {
                     // フォームをリセット（号地番号以外をクリア）
                     document.getElementById('add-area-sqm').value = '';
                     document.getElementById('add-selling-price').value = '';
-                    document.getElementById('add-status').value = 'unsold';
+                    document.getElementById('add-status').value = @json($newLotStatus);
                     document.getElementById('add-notes').value = '';
                     self.showAddLot = false;
                     self.showMsg('区画を追加しました。');

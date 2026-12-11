@@ -38,7 +38,7 @@ final class ProcurementLotLinks
         return array_map(fn (ReContract|HsProperty|HsCustomOrder $owner) => [
             'key'    => self::keyOf($owner),
             'label'  => self::labelOf($owner),
-            'status' => self::statusFor($owner),
+            'status' => self::statusFor($owner, $procurement),
             'owner'  => $owner,
         ], ProcurementLotClaims::unlinkedTakers($procurement));
     }
@@ -96,11 +96,11 @@ final class ProcurementLotLinks
         return $blockers[0]['label'] . '「' . $blockers[0]['items'][0]['name'] . '」';
     }
 
-    /** つないだ区画のステータス（決まり 2。候補の注文住宅はいつも契約以降） */
-    private static function statusFor(ReContract|HsProperty|HsCustomOrder $owner): LotStatus
+    /** つないだ区画のステータス（決まり 2。候補の注文住宅はいつも契約以降。契約の無い建売は案件のステータスで決める） */
+    private static function statusFor(ReContract|HsProperty|HsCustomOrder $owner, ReProcurement $procurement): LotStatus
     {
         if ($owner instanceof HsProperty && ! $owner->contract()->exists()) {
-            return LotStatus::OnSale;
+            return LotStatusAutomation::unsoldLotStatus($procurement->status);
         }
 
         return LotStatus::Sold;

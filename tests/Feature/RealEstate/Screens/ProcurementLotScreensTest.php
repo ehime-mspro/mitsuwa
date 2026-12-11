@@ -171,6 +171,30 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         );
     }
 
+    public static function createStatusByCaseStatus(): array
+    {
+        return [
+            '決済完了・区画 0' => ['settled', 0, 'unsold'],
+            '決済完了・区画 1' => ['settled', 1, 'unsold'],
+            '販売中・区画 0' => ['selling', 0, 'on_sale'],
+            '販売中・区画 1' => ['selling', 1, 'on_sale'],
+        ];
+    }
+
+    /** 追加のフォームの初期のステータスは案件のステータスで決まる（販売中より前は未販売・売っているなら販売中） */
+    #[DataProvider('createStatusByCaseStatus')]
+    public function test_the_add_form_starts_unsold_before_selling(string $caseStatus, int $lots, string $expected): void
+    {
+        $procurement = $this->landProcurement(['status' => $caseStatus]);
+        for ($n = 1; $n <= $lots; $n++) {
+            $this->procurementLot($procurement, ['lot_number' => $n, 'status' => 'sold']);
+        }
+
+        $form = $this->parseForm($this->htmlOf($this->detailUrl($procurement)), self::CREATE);
+
+        $this->assertSame($expected, $form['fields']['status']);
+    }
+
     public function test_a_second_and_third_lot_can_be_added(): void
     {
         $procurement = $this->landProcurement();

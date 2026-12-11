@@ -341,6 +341,9 @@ class ProjectController extends Controller
     {
         $project->load(['costs.costItem', 'lots', 'drawings.uploadedByUser']);
 
+        // 追加のフォームの初期のステータス（分譲地のステータスで決める。販売中より前は未販売）
+        $newLotStatus = LotStatusAutomation::unsoldLotStatus($project->status)->value;
+
         // 区画データを事前整形（@json用）
         $lotsForJs = [];
         $effectiveCostTotal = $project->getEffectiveCostTotal();
@@ -419,7 +422,7 @@ class ProjectController extends Controller
 
         return view('realestate.projects.lots', compact(
             'project', 'lotsForJs', 'summaryForJs', 'drawingsForJs',
-            'effectiveCostTotal', 'lotSellingTotal', 'allHavePrice'
+            'effectiveCostTotal', 'lotSellingTotal', 'allHavePrice', 'newLotStatus'
         ));
     }
 
