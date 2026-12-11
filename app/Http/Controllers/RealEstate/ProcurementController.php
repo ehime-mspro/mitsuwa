@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\RealEstate;
 
-use App\Enums\LotStatus;
 use App\Enums\ProcurementStatus;
 use App\Enums\ProjectStatus;
 use App\Enums\RealEstatePropertyType;

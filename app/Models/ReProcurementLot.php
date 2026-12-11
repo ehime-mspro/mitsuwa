@@ -3,8 +3,8 @@
 namespace App\Models;
 
 use App\Enums\LotStatus;
-use App\Support\LotStatusAutomation;
 use App\Support\AreaConverter;
+use App\Support\LotStatusAutomation;
 use App\Support\TsuboPrice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;

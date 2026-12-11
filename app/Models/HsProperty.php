@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\HousingLandSourceType;
 use App\Enums\HousingPropertyStatus;
-use App\Enums\LotStatus;
 use App\Models\Concerns\HasScheduleSteps;
 use App\Models\Concerns\LocksLandAfterContract;
 use App\Support\AreaConverter;
@@ -152,7 +151,7 @@ class HsProperty extends Model
 
     /**
      * 契約が無くなるとき（契約の削除・契約のある建売の削除）、この建売の区画を案件のステータスに合わせて未販売か販売中に戻す。
-     * 土地の区画はその区画だけを販売中にして仕入れ案件のステータスを区画から集約し（区画の無い建売は何もしない）、
+     * 土地の区画はその区画だけを案件のステータスに合わせて未販売か販売中に戻して仕入れ案件のステータスを区画から集約し（区画の無い建売は何もしない）、
      * 分譲地の区画も同じく戻して分譲地のステータスを集約する（設計書 2026-11-23-lot-link-followups の A）。
      */
     public function releaseLots(): void

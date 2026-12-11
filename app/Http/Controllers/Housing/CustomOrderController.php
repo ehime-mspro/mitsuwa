@@ -12,8 +12,8 @@ use App\Models\HsCustomOrder;
 use App\Models\HsCustomOrderFile;
 use App\Models\ReProcurement;
 use App\Models\ReProcurementLot;
-use App\Models\ReProjectLot;
 use App\Models\ReProject;
+use App\Models\ReProjectLot;
 use App\Support\AttachmentDelivery;
 use App\Support\HousingLandCost;
 use App\Support\HousingProcurementLots;
@@ -715,7 +715,7 @@ class CustomOrderController extends Controller
             return;
         }
 
-        // 土地の仕入れ案件の区画: その注文住宅の区画だけを販売中にする（区画の無い注文住宅は何もしない）
+        // 土地の仕入れ案件の区画: その注文住宅の区画だけを案件のステータスに合わせて未販売か販売中に戻す（区画の無い注文住宅は何もしない）
         ReProcurementLot::markReleased($order->re_procurement_lot_id ? (int) $order->re_procurement_lot_id : null);
 
         // 区画の無い仕入れ案件: 契約以降の注文住宅が消えるので、自分を数えずに決め直す

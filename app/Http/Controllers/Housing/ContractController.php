@@ -152,7 +152,7 @@ class ContractController extends Controller
         DB::transaction(function () use ($contract, $property) {
             $contract->delete();
 
-            // 分譲地区画・土地の区画のステータスを「販売中」に戻す（建売の削除と同じ処理。HsProperty::releaseLots()）
+            // 分譲地区画・土地の区画のステータスを案件のステータスに合わせて未販売か販売中に戻す（建売の削除と同じ処理。HsProperty::releaseLots()）
             $property->releaseLots();
         });
 

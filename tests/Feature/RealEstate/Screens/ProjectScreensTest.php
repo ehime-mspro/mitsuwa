@@ -331,7 +331,7 @@ class ProjectScreensTest extends RealEstateScreenTestCase
         return $run;
     }
 
-    /** 区画 2 号地を選ぶ JS */
+    /** 案件のステータスごとの、区画の追加の初期のステータス */
     public static function addStatusByCaseStatus(): array
     {
         return [
@@ -357,6 +357,7 @@ class ProjectScreensTest extends RealEstateScreenTestCase
         $this->assertStringContainsString("document.getElementById('add-status').value = " . json_encode($expected) . ';', $html, '追加後のリセットの値が初期値と違う');
     }
 
+    /** 区画 2 号地を選ぶ JS */
     private const LOT_2 = 'data.lots.find(function (l) { return l.lot_number === 2; })';
 
     public function test_a_lot_added_on_the_lot_screen_that_fails_when_resyncing_leaves_no_lot(): void

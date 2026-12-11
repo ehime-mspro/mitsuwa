@@ -378,7 +378,7 @@ class ReContractController extends Controller
         // 区画の付け替え・契約の保存（買主のランクを含む）・ステータスの集約は 1 つのトランザクション
         // （分譲地の区画は契約の保存の前に動かすので、契約の保存で落ちたら区画も戻す。docs/RULES.md Bug #148）
         DB::transaction(function () use ($contract, $contractType, $validated) {
-            // 分譲地: 区画変更の場合、旧区画を販売中に戻して新区画をsoldに
+            // 分譲地: 区画変更の場合、旧区画を案件のステータスに合わせて未販売か販売中に戻して新区画をsoldに
             if ($contractType->isSubdivision()) {
                 $oldLotId = $contract->lot_id;
                 $newLotId = $validated['lot_id'] ?? null;
@@ -439,7 +439,7 @@ class ReContractController extends Controller
         // 区画を戻すこと・契約の削除・ステータスの集約は 1 つのトランザクション（分譲地の区画は削除の前に戻すので、
         // 削除で落ちたら区画も成約のまま。消したのに区画が成約のまま、も残さない。docs/RULES.md Bug #148）
         DB::transaction(function () use ($contract) {
-            // 分譲地の場合、区画ステータスを販売中に戻し PJ を集約
+            // 分譲地の場合、区画ステータスを案件のステータスに合わせて未販売か販売中に戻し PJ を集約
             if ($contract->contract_type->isSubdivision() && $contract->lot_id) {
                 ReProjectLot::markReleased((int) $contract->lot_id);
                 ReProject::find($contract->project_id)?->syncStatusFromLots();
@@ -450,7 +450,7 @@ class ReContractController extends Controller
 
             $contract->delete();
 
-            // 仕入れ案件の場合: 区画の契約はその区画を販売中に戻して仕入れ案件を区画から集約する。
+            // 仕入れ案件の場合: 区画の契約はその区画を案件のステータスに合わせて未販売か販売中に戻して仕入れ案件を区画から集約する。
             // 区画の無い契約は settleFromTakers() が決める（ほかに売れた取り手＝契約・契約のある建売・契約以降の注文住宅が
             // 残っていれば販売済、無ければ販売中。区画のある土地の区画の無い契約＝#21 は、区画を動かさず集約するだけ）
             if ($procurementId !== null) {
