@@ -3,6 +3,7 @@
 namespace Tests\Unit\RealEstate;
 
 use App\Enums\ProcurementStatus;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -55,5 +56,33 @@ class ProcurementStatusTest extends TestCase
     {
         $this->assertFalse(ProcurementStatus::Sold->isClosed());
         $this->assertTrue(ProcurementStatus::Lost->isClosed());
+    }
+
+    #[DataProvider('statuses')]
+    public function test_selling_and_before_selling(string $value, bool $sellingOrSold, bool $beforeSelling): void
+    {
+        $status = ProcurementStatus::from($value);
+        $this->assertSame($sellingOrSold, $status->isSellingOrSold());
+        $this->assertSame($beforeSelling, $status->isBeforeSelling());
+    }
+
+    public static function statuses(): array
+    {
+        return [
+            'info_obtained' => ['info_obtained', false, true],
+            'site_survey' => ['site_survey', false, true],
+            'assessment' => ['assessment', false, true],
+            'negotiating' => ['negotiating', false, true],
+            'contracted' => ['contracted', false, true],
+            'settled' => ['settled', false, true],
+            'selling' => ['selling', true, false],
+            'sold' => ['sold', true, false],
+            'lost' => ['lost', false, false],
+        ];
+    }
+
+    public function test_every_status_is_listed(): void
+    {
+        $this->assertSame(count(ProcurementStatus::cases()), count(self::statuses()));
     }
 }

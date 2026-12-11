@@ -70,4 +70,29 @@ enum ProcurementStatus: string
             self::Lost         => ProjectStatus::Lost,
         };
     }
+
+    /**
+     * 販売中以降か（販売中・販売済）。不成約・不成立と販売前は含まない。
+     * default を書かない: case を足したらここで落ちる。
+     */
+    public function isSellingOrSold(): bool
+    {
+        return match ($this) {
+            self::Selling, self::Sold => true,
+            self::InfoObtained, self::SiteSurvey, self::Assessment,
+            self::Negotiating, self::Contracted, self::Settled, self::Lost => false,
+        };
+    }
+
+    /**
+     * 販売前か（情報入手から決済完了まで）。不成約・不成立は含まない。
+     */
+    public function isBeforeSelling(): bool
+    {
+        return match ($this) {
+            self::InfoObtained, self::SiteSurvey, self::Assessment,
+            self::Negotiating, self::Contracted, self::Settled => true,
+            self::Selling, self::Sold, self::Lost => false,
+        };
+    }
 }
