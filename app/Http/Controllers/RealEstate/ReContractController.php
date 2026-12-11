@@ -383,7 +383,7 @@ class ReContractController extends Controller
                 $oldLotId = $contract->lot_id;
                 $newLotId = $validated['lot_id'] ?? null;
                 if ($oldLotId && $oldLotId != $newLotId) {
-                    ReProjectLot::where('id', $oldLotId)->update(['status' => LotStatus::OnSale->value]);
+                    ReProjectLot::markReleased((int) $oldLotId);
                 }
                 if ($newLotId && $newLotId != $oldLotId) {
                     ReProjectLot::where('id', $newLotId)->update(['status' => LotStatus::Sold->value]);
@@ -410,7 +410,7 @@ class ReContractController extends Controller
                 $newLotId = $contract->procurement_lot_id ? (int) $contract->procurement_lot_id : null;
 
                 if ($oldLotId !== $newLotId) {
-                    ReProcurementLot::markOnSale($oldLotId);
+                    ReProcurementLot::markReleased($oldLotId);
                     ReProcurementLot::markSold($newLotId);
                 }
                 if ($oldProcurementId !== $newProcurementId) {
@@ -441,7 +441,7 @@ class ReContractController extends Controller
         DB::transaction(function () use ($contract) {
             // 分譲地の場合、区画ステータスを販売中に戻し PJ を集約
             if ($contract->contract_type->isSubdivision() && $contract->lot_id) {
-                ReProjectLot::where('id', $contract->lot_id)->update(['status' => LotStatus::OnSale->value]);
+                ReProjectLot::markReleased((int) $contract->lot_id);
                 ReProject::find($contract->project_id)?->syncStatusFromLots();
             }
 
@@ -455,7 +455,7 @@ class ReContractController extends Controller
             // 残っていれば販売済、無ければ販売中。区画のある土地の区画の無い契約＝#21 は、区画を動かさず集約するだけ）
             if ($procurementId !== null) {
                 if ($lotId !== null) {
-                    ReProcurementLot::markOnSale($lotId);
+                    ReProcurementLot::markReleased($lotId);
                 } else {
                     ReProcurement::settleFromTakers($procurementId);
                 }

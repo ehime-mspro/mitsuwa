@@ -222,7 +222,7 @@ class ReProcurement extends Model
      *
      * 更新はクエリビルダで行う（モデルイベントを通さない＝建物欄の正規化・物件購入費の同期は動かない。updated_by は据え置き）。
      * 手元の status もそろえる。
-     * ⚠ 区画のステータスが動く経路（区画の登録・更新・削除、ReProcurementLot::markSold() / markOnSale()）から呼ぶ。
+     * ⚠ 区画のステータスが動く経路（区画の登録・更新・削除、ReProcurementLot::markSold() / markReleased()）から呼ぶ。
      */
     public function syncStatusFromLots(): void
     {
@@ -268,7 +268,7 @@ class ReProcurement extends Model
     /**
      * 建売・注文住宅の土地元が「区画の無い仕入れ案件」のとき、その案件のステータスを決め直す。
      * 保存済みの土地元（getRawOriginal）で見る。種別が仕入れ案件でない・案件が無い・区画を選んでいるときは何もしない
-     * （区画を選んでいるものは ReProcurementLot::markSold() / markOnSale() が動かす）。
+     * （区画を選んでいるものは ReProcurementLot::markSold() / markReleased() が動かす）。
      *
      * @param  bool  $leaving  この建売・注文住宅がこれから売れたことにならなくなる（削除・契約の削除・契約より前へ戻す）。
      *                          自分を数えないで決める

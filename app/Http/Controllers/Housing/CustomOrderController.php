@@ -12,6 +12,7 @@ use App\Models\HsCustomOrder;
 use App\Models\HsCustomOrderFile;
 use App\Models\ReProcurement;
 use App\Models\ReProcurementLot;
+use App\Models\ReProjectLot;
 use App\Models\ReProject;
 use App\Support\AttachmentDelivery;
 use App\Support\HousingLandCost;
@@ -684,7 +685,7 @@ class CustomOrderController extends Controller
         if ($newIsContracted) {
             ReProcurementLot::markSold($procurementLotId);
         } else {
-            ReProcurementLot::markOnSale($procurementLotId);
+            ReProcurementLot::markReleased($procurementLotId);
         }
 
         // 区画の無い仕入れ案件: 契約へ進んだら販売済・戻したら（自分を数えずに）決め直す
@@ -696,8 +697,12 @@ class CustomOrderController extends Controller
             return;
         }
 
-        $lot->update(['status' => ($newIsContracted ? LotStatus::Sold : LotStatus::OnSale)->value]);
-        $lot->project?->syncStatusFromLots();
+        if ($newIsContracted) {
+            $lot->update(['status' => LotStatus::Sold->value]);
+            $lot->project?->syncStatusFromLots();
+        } else {
+            ReProjectLot::markReleased((int) $lot->id);
+        }
     }
 
     /**
@@ -711,7 +716,7 @@ class CustomOrderController extends Controller
         }
 
         // 土地の仕入れ案件の区画: その注文住宅の区画だけを販売中にする（区画の無い注文住宅は何もしない）
-        ReProcurementLot::markOnSale($order->re_procurement_lot_id ? (int) $order->re_procurement_lot_id : null);
+        ReProcurementLot::markReleased($order->re_procurement_lot_id ? (int) $order->re_procurement_lot_id : null);
 
         // 区画の無い仕入れ案件: 契約以降の注文住宅が消えるので、自分を数えずに決め直す
         ReProcurement::settleForHousing($order, true);
@@ -720,10 +725,6 @@ class CustomOrderController extends Controller
             return;
         }
 
-        $lot = $order->projectLot;
-        if ($lot) {
-            $lot->update(['status' => LotStatus::OnSale->value]);
-            $lot->project?->syncStatusFromLots();
-        }
+        ReProjectLot::markReleased((int) $order->re_project_lot_id);
     }
 }

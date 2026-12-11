@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\LotStatus;
 use App\Support\AreaConverter;
 use App\Support\DeletionBlockers;
+use App\Support\LotStatusAutomation;
 use App\Support\TsuboPrice;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -81,6 +82,22 @@ class ReProjectLot extends Model
     public static function sqmToTsubo(float $sqm): float
     {
         return AreaConverter::sqmToTsubo($sqm);
+    }
+
+    /**
+     * 紐付けが外れた区画だけを、分譲地のステータスに合わせて未販売か販売中に戻し、分譲地のステータスを集約する
+     * （分譲地が販売中・販売済なら販売中、それ以外は未販売。null・無い区画なら何もしない）
+     */
+    public static function markReleased(?int $lotId): void
+    {
+        $lot = $lotId === null ? null : self::find($lotId);
+        if ($lot === null) {
+            return;
+        }
+
+        $project = ReProject::find($lot->project_id);
+        self::query()->whereKey($lot->id)->update(['status' => LotStatusAutomation::unsoldLotStatus($project?->status)->value]);
+        $project?->syncStatusFromLots();
     }
 
     /**

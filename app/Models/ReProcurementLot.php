@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LotStatus;
+use App\Support\LotStatusAutomation;
 use App\Support\AreaConverter;
 use App\Support\TsuboPrice;
 use Illuminate\Database\Eloquent\Model;
@@ -105,17 +106,26 @@ class ReProcurementLot extends Model
 
     /**
      * その区画だけを成約にし、その仕入れ案件のステータスを集約する（設計書 §5.4。null・無い区画なら何もしない）。
-     * ⚠ 区画のステータスは紐付けに付いてくる。紐づけ先の区画を付け替えたら、旧の区画を markOnSale()・新の区画を markSold()。
+     * ⚠ 区画のステータスは紐付けに付いてくる。紐づけ先の区画を付け替えたら、旧の区画を markReleased()・新の区画を markSold()。
      */
     public static function markSold(?int $lotId): void
     {
         self::mark($lotId, LotStatus::Sold);
     }
 
-    /** その区画だけを販売中にし、その仕入れ案件のステータスを集約する（null・無い区画なら何もしない） */
-    public static function markOnSale(?int $lotId): void
+    /**
+     * 紐付けが外れた区画だけを、案件のステータスに合わせて未販売か販売中に戻し、その仕入れ案件のステータスを集約する
+     * （案件が販売中・販売済なら販売中、それ以外は未販売。null・無い区画なら何もしない）
+     */
+    public static function markReleased(?int $lotId): void
     {
-        self::mark($lotId, LotStatus::OnSale);
+        $lot = $lotId === null ? null : self::find($lotId);
+        if ($lot === null) {
+            return;
+        }
+
+        $case = ReProcurement::find($lot->procurement_id);
+        self::mark($lotId, LotStatusAutomation::unsoldLotStatus($case?->status));
     }
 
     private static function mark(?int $lotId, LotStatus $status): void

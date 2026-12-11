@@ -129,11 +129,11 @@ class ProcurementLotModelTest extends RealEstateScreenTestCase
         $this->assertSame(LotStatus::Sold, $lotA->fresh()->status);
         $this->assertSame(LotStatus::OnSale, $lotB->fresh()->status);
 
-        ReProcurementLot::markOnSale($lotA->id);
+        ReProcurementLot::markReleased($lotA->id);
         $this->assertSame(LotStatus::OnSale, $lotA->fresh()->status);
 
         ReProcurementLot::markSold(null);
-        ReProcurementLot::markOnSale(null);
+        ReProcurementLot::markReleased(null);
         ReProcurementLot::markSold(999999);
         $this->assertSame(LotStatus::OnSale, $lotA->fresh()->status);
         $this->assertSame(LotStatus::OnSale, $lotB->fresh()->status);
