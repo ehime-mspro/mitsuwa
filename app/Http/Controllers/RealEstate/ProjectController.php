@@ -14,6 +14,7 @@ use App\Models\ZoningType;
 use App\Support\AttachmentDelivery;
 use App\Support\DeletionBlockers;
 use App\Support\JapanTime;
+use App\Support\LotStatusAutomation;
 use App\Support\TsuboPrice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -251,7 +252,12 @@ class ProjectController extends Controller
         $validated = $this->validateProject($request);
         $validated['updated_by'] = auth()->id();
 
-        $project->update($validated);
+        // 案件のステータスの変化に合わせて区画も動かす（同じトランザクション）。保存前のステータスは update の前に取る
+        $before = $project->status;
+        DB::transaction(function () use ($project, $validated, $before) {
+            $project->update($validated);
+            LotStatusAutomation::afterCaseStatusChange($project, $before);
+        });
 
         return redirect()
             ->route('realestate.projects.show', $project)
@@ -270,10 +276,14 @@ class ProjectController extends Controller
             'status' => "required|in:{$statuses}",
         ]);
 
-        $project->update([
-            'status'     => $validated['status'],
-            'updated_by' => auth()->id(),
-        ]);
+        $before = $project->status;
+        DB::transaction(function () use ($project, $validated, $before) {
+            $project->update([
+                'status'     => $validated['status'],
+                'updated_by' => auth()->id(),
+            ]);
+            LotStatusAutomation::afterCaseStatusChange($project, $before);
+        });
 
         return response()->json([
             'success' => true,

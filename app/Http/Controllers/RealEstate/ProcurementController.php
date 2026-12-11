@@ -18,6 +18,7 @@ use App\Services\RealEstate\ProcurementListRow;
 use App\Services\RealEstate\ProcurementListService;
 use App\Support\ContractProcurementLots;
 use App\Support\DeletionBlockers;
+use App\Support\LotStatusAutomation;
 use App\Support\ProcurementLotClaims;
 use App\Support\ProcurementLotLinks;
 use App\Support\Settings;
@@ -303,7 +304,12 @@ class ProcurementController extends Controller
         $validated = $this->validateProcurement($request, current: $procurement);
         $validated['updated_by'] = auth()->id();
 
-        $procurement->update($validated);
+        // 案件のステータスの変化に合わせて区画も動かす（同じトランザクション）。保存前のステータスは update の前に取る
+        $before = $procurement->status;
+        DB::transaction(function () use ($procurement, $validated, $before) {
+            $procurement->update($validated);
+            LotStatusAutomation::afterCaseStatusChange($procurement, $before);
+        });
 
         return redirect()
             ->route('realestate.procurements.show', $procurement)
@@ -322,10 +328,14 @@ class ProcurementController extends Controller
             'status' => ["bail", "required", "in:{$statuses}", $this->statusLockRule($procurement)],
         ]);
 
-        $procurement->update([
-            'status'     => $validated['status'],
-            'updated_by' => auth()->id(),
-        ]);
+        $before = $procurement->status;
+        DB::transaction(function () use ($procurement, $validated, $before) {
+            $procurement->update([
+                'status'     => $validated['status'],
+                'updated_by' => auth()->id(),
+            ]);
+            LotStatusAutomation::afterCaseStatusChange($procurement, $before);
+        });
 
         return response()->json([
             'success' => true,
