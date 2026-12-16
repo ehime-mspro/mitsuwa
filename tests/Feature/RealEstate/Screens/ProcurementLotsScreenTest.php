@@ -168,7 +168,7 @@ class ProcurementLotsScreenTest extends RealEstateScreenTestCase
         $lots = route('realestate.procurements.lots', $land);
         $r = $this->actingAs($this->user)->from($lots)->{$method}($action, $input);
         $this->assertTrue(session()->has('errors'));
-        $r->assertRedirect(); // 戻り先は Task 3 まで詳細。入力エラーと old input は次の GET に残るので lots 画面を開く
+        $r->assertRedirect($lots); // 入力エラーと old input は次の GET に残る
 
         return $this->actingAs($this->user)->get($lots)->assertOk()->getContent();
     }
@@ -202,5 +202,98 @@ class ProcurementLotsScreenTest extends RealEstateScreenTestCase
         $this->assertMatchesRegularExpression('/id="lot-edit-form-' . $b->id . '"/', $html);
         $this->assertStringContainsString('編集メモABC', $html);
         $this->assertDoesNotMatchRegularExpression('/id="lot-edit-row-' . $b->id . '"[^>]*x-cloak/', $html);
+    }
+
+    // ================================================================
+    // 送ったあとの戻り先（区画管理の画面。#lot なし）
+    // ================================================================
+
+    public function test_a_saved_lot_comes_back_to_this_screen(): void
+    {
+        $land = $this->landProcurement();
+        $lots = route('realestate.procurements.lots', $land);
+        $form = $this->parseForm($this->open($land), 'id="lot-create-form"');
+
+        $response = $this->submit($form, $lots);
+
+        $response->assertRedirect($lots);
+        $this->assertLotNotice($this->landed($response), 'success', '区画を登録しました。');
+    }
+
+    #[DataProvider('afterSend')]
+    public function test_an_update_and_a_delete_come_back_to_this_screen(string $kind, string $message): void
+    {
+        $land = $this->landProcurement();
+        $lot = $this->procurementLot($land);
+        $lots = route('realestate.procurements.lots', $land);
+        $marker = $kind === 'edit' ? 'id="lot-edit-form-' . $lot->id . '"' : 'id="lot-delete-form-' . $lot->id . '"';
+
+        $response = $this->submit($this->parseForm($this->open($land), $marker), $lots);
+
+        $response->assertRedirect($lots);
+        $this->assertLotNotice($this->landed($response), 'success', $message);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function afterSend(): array
+    {
+        return [
+            '更新' => ['edit', '区画を更新しました。'],
+            '削除（経営層）' => ['delete', '区画を削除しました。'],
+        ];
+    }
+
+    public function test_an_input_error_stays_on_this_screen(): void
+    {
+        $land = $this->landProcurement();
+        $lot = $this->procurementLot($land);
+        $lots = route('realestate.procurements.lots', $land);
+        $form = $this->fill($this->parseForm($this->open($land), 'id="lot-edit-form-' . $lot->id . '"'), ['area_sqm' => '', 'lot_number' => '7']);
+
+        $response = $this->submit($form, $lots);
+
+        $response->assertRedirect($lots);
+        $html = $this->landed($response);
+        $this->assertStringContainsString('<li>面積（㎡）は必須です。</li>', $html);
+        $this->assertStringContainsString('showActions: true', $html);
+        $this->assertStringContainsString('id="lot-body-' . $lot->id . '" x-data="{ editing: true }"', $html);
+        $this->assertMatchesRegularExpression('/id="lot-' . $lot->id . '-lot-number"[^>]*value="7"/', $html);
+    }
+
+    public function test_a_lot_sent_to_a_non_land_procurement_goes_to_the_detail(): void
+    {
+        $land = $this->landProcurement();
+        $lots = route('realestate.procurements.lots', $land);
+        $form = $this->parseForm($this->open($land), 'id="lot-create-form"');
+        $land->update(['property_type' => 'used_house']);
+
+        $response = $this->submit($form, $lots);
+
+        $response->assertRedirect(route('realestate.procurements.show', $land));
+        $this->assertFlash($this->landed($response), 'error', '区画を登録できるのは、物件種別が土地の仕入れ案件だけです。');
+    }
+
+    public function test_a_refused_conversion_comes_back_to_this_screen(): void
+    {
+        $land = $this->landProcurement();
+        $lots = route('realestate.procurements.lots', $land);
+        $form = $this->parseForm($this->open($land), 'id="convert-form"');
+        \App\Models\ReContract::create([
+            'department' => 'realestate', 'contract_type' => 'procurement_land', 'status' => 'contracted',
+            'property_name' => '契約物件', 'procurement_id' => $land->id, 'created_by' => 1,
+        ]);
+
+        $response = $this->submit($form, $lots);
+
+        $response->assertRedirect($lots);
+        $this->assertLotNotice($this->landed($response), 'error', '契約 1 件が紐づいているため、分譲地に変えられません。');
+    }
+
+    public function test_the_list_row_links_to_this_screen(): void
+    {
+        $land = $this->landProcurement();
+        $html = $this->actingAs($this->user)->get(route('realestate.procurements.index'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('href="' . route('realestate.procurements.lots', $land->id) . '"', $html);
     }
 }

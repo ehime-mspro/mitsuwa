@@ -71,7 +71,7 @@ final class ProcurementListRow
             soldLotCount: $isLand ? $lots->where('status', LotStatus::Sold)->count() : null,
             lotCount: $isLand ? $lots->count() : null,
             showUrl: route('realestate.procurements.show', $p->id),
-            lotsUrl: $isLand ? route('realestate.procurements.show', $p->id) . '#lot' : null,
+            lotsUrl: $isLand ? route('realestate.procurements.lots', $p->id) : null,
         );
     }
 

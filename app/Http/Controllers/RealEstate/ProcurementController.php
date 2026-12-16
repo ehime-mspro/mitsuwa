@@ -364,16 +364,16 @@ class ProcurementController extends Controller
                 return redirect()->route('realestate.procurements.index')->with('error', $e->getMessage());
             }
 
-            // 土地でない案件には区画の欄が無いので、その断りだけは上の帯（#lot へ戻さない）
+            // 土地でない案件には区画管理の画面が無い（開くと詳細へ送り返す＝2 段の転送でフラッシュが消える）ので、その断りだけは詳細の上の帯
             if ($e->getMessage() === ProcurementToProjectConverter::REFUSE_NOT_LAND) {
                 return redirect()->route('realestate.procurements.show', $procurement)->with('error', $e->getMessage());
             }
 
-            return redirect(route('realestate.procurements.show', $procurement) . '#lot')->with('lot_error', $e->getMessage());
+            return redirect()->route('realestate.procurements.lots', $procurement)->with('lot_error', $e->getMessage());
         } catch (\Exception $e) {
             report($e);
 
-            return redirect(route('realestate.procurements.show', $procurement) . '#lot')
+            return redirect()->route('realestate.procurements.lots', $procurement)
                 ->with('lot_error', '分譲地に変えられませんでした。何も変えていません。時間をおいてやり直してください。');
         }
 

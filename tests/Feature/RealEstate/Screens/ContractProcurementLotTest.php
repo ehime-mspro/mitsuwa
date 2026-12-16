@@ -434,8 +434,8 @@ class ContractProcurementLotTest extends RealEstateScreenTestCase
         $url = route('realestate.contracts.edit', $contract);
         $stale = $this->fill($this->browserForm($this->htmlOf($url), $this->editNeedle($contract), 'contractEditForm'), ['memo' => '鍵は 2 本']);
 
-        $detail = route('realestate.procurements.show', $land);
-        $this->submit($this->parseForm($this->htmlOf($detail), 'id="lot-create-form"'), $detail)->assertRedirect($detail . '#lot');
+        $lots = route('realestate.procurements.lots', $land);
+        $this->submit($this->parseForm($this->htmlOf($lots), 'id="lot-create-form"'), $lots)->assertRedirect($lots);
         $lot = ReProcurementLot::where('procurement_id', $land->id)->sole();
         $this->assertSame($lot->id, (int) $contract->fresh()->procurement_lot_id, '区画を足しても契約につながっていない');
 

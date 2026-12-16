@@ -36,7 +36,7 @@ class ProcurementLotLinkScreensTest extends RealEstateScreenTestCase
 
     private function detailUrl(ReProcurement $land): string
     {
-        return route('realestate.procurements.show', $land);
+        return route('realestate.procurements.lots', $land);
     }
 
     /** 区画を選んでいない不動産の契約（買主 山田 太郎・#21 の形） */
@@ -265,7 +265,7 @@ class ProcurementLotLinkScreensTest extends RealEstateScreenTestCase
         $form['fields']['lot_number'] = '7';
 
         $response = $this->submit($form, $url);
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $html = $this->landed($response);
 
         $this->assertErrorItem($html, self::STALE);
@@ -303,7 +303,7 @@ class ProcurementLotLinkScreensTest extends RealEstateScreenTestCase
         });
 
         $response = $this->submit($form, $url);
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $html = $this->landed($response);
 
         $this->assertErrorItem($html, self::STALE);
@@ -448,7 +448,7 @@ class ProcurementLotLinkScreensTest extends RealEstateScreenTestCase
         $form['fields'][$field] = ['x'];
         $response = $this->submit($form, $url);
 
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $this->assertErrorItem($this->landed($response), trans('validation.string', ['attribute' => $attribute]));
         $this->assertSame(0, ReProcurementLot::count());
     }

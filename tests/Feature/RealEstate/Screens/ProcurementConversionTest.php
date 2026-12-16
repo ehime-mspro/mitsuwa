@@ -417,7 +417,7 @@ class ProcurementConversionTest extends RealEstateScreenTestCase
 
     private function detailUrl(ReProcurement $procurement): string
     {
-        return route('realestate.procurements.show', $procurement);
+        return route('realestate.procurements.lots', $procurement);
     }
 
     public function test_a_manager_converts_from_the_detail_screen(): void
@@ -484,7 +484,7 @@ class ProcurementConversionTest extends RealEstateScreenTestCase
 
         // 土地でない案件の詳細には、フォームもボタンも出ない
         $house = $this->procurement(['procurement_code' => 'RE-PRC-009']);
-        $houseHtml = $this->htmlOf($this->detailUrl($house));
+        $houseHtml = $this->htmlOf(route('realestate.procurements.show', $house));
         $this->assertStringNotContainsString(self::CONVERT, $houseHtml);
         $this->assertStringNotContainsString('分譲地に変える', $houseHtml);
     }
@@ -557,7 +557,7 @@ class ProcurementConversionTest extends RealEstateScreenTestCase
     public function test_a_non_land_refusal_stays_in_the_top_banner(): void
     {
         $p = $this->procurement();
-        $url = $this->detailUrl($p);
+        $url = route('realestate.procurements.show', $p);
 
         $response = $this->actingAs($this->user)->from($url)->post(route('realestate.procurements.convert', $p));
 

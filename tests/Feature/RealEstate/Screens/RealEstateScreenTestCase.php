@@ -189,7 +189,7 @@ abstract class RealEstateScreenTestCase extends TestCase
     }
 
     /**
-     * 区画の欄（#lot）の中の結果の欄に $message が出ていて、上の帯（layouts/app）には出ていないこと（Bug #43: 場所まで見る）。
+     * 区画管理の画面の結果の欄に $message が出ていて、上の帯（layouts/app）には出ていないこと（Bug #43: 場所まで見る）。
      * $type は success（role="status"）／ error（role="alert"）。
      */
     protected function assertLotNotice(string $html, string $type, string $message): void
@@ -199,7 +199,8 @@ abstract class RealEstateScreenTestCase extends TestCase
         $this->assertNotFalse($start, '区画の欄（#lot）が無い');
         $pattern = '/<div id="lot-notice" role="' . $role . '"[^>]*>\s*<span[^>]*>\s*' . preg_quote(e($message), '/') . '\s*<\/span>/u';
         $this->assertSame(1, preg_match($pattern, $html, $m, PREG_OFFSET_CAPTURE), "区画の欄の結果（{$role}）に「{$message}」が出ていない");
-        $this->assertGreaterThan($start, $m[0][1], '結果の欄が区画の欄の外にある');
+        // 区画管理の画面では、結果の欄は区画一覧のカード（#lot）の上にある
+        $this->assertLessThan($start, $m[0][1], '結果の欄が区画一覧より下にある');
         $banner = $type === 'success' ? 'text-emerald-800' : 'text-red-800';
         $this->assertSame(
             0,

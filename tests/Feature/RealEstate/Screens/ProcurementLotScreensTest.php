@@ -49,7 +49,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
 
     private function detailUrl(ReProcurement $procurement): string
     {
-        return route('realestate.procurements.show', $procurement);
+        return route('realestate.procurements.lots', $procurement);
     }
 
     private function contractFor(ReProcurement $procurement, ?ReProcurementLot $lot = null): ReContract
@@ -141,7 +141,9 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         $this->assertLotNotice($html, 'success', '区画を登録しました。');
         $lot = ReProcurementLot::where('procurement_id', $procurement->id)->sole();
         $row = $this->row($html, $lot);
-        $this->assertStringContainsString('132.69㎡（40.13坪）', $row);
+        // 区画管理の画面は面積と坪数を別の列に出す
+        $this->assertStringContainsString('132.69 ㎡', $row);
+        $this->assertStringContainsString('40.13 坪', $row);
         $this->assertStringContainsString('25,000,000円', $row);
         $this->assertStringContainsString('@62.3', $row);
         $this->assertStringContainsString('badge-lot-onsale', $row);
@@ -226,7 +228,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         $this->assertSame('', $form['fields']['selling_price']);
 
         $response = $this->submit($this->fill($form, ['lot_number' => '7']), $url);
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $html = $this->landed($response);
 
         $this->assertErrorItem($html, trans('validation.required', ['attribute' => '面積（㎡）']));
@@ -268,7 +270,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
 
         $form = $this->fill($this->parseForm($this->htmlOf($url), self::CREATE), ['area_sqm' => '0.04', 'selling_price' => '30000000']);
         $response = $this->submit($form, $url);
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $html = $this->landed($response);
 
         $this->assertErrorItem($html, '販売価格と面積から求めた坪単価が大きすぎます。面積を確かめてください。');
@@ -288,7 +290,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         // 登録: 2 号地を足す → 断る・入力が残る
         $form = $this->fill($this->parseForm($this->htmlOf($url), self::CREATE), ['lot_number' => '2', 'area_sqm' => '50.00', 'notes' => '重複']);
         $response = $this->submit($form, $url);
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $html = $this->landed($response);
 
         $this->assertErrorItem($html, self::DUPLICATE);
@@ -339,7 +341,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
     public function test_a_lot_cannot_be_added_to_a_procurement_that_is_not_land(): void
     {
         $procurement = $this->procurement();
-        $url = $this->detailUrl($procurement);
+        $url = route('realestate.procurements.show', $procurement);
         $this->assertStringNotContainsString('id="lot"', $this->htmlOf($url));
 
         $response = $this->actingAs($this->user)->from($url)->post(route('realestate.procurements.lots.store', $procurement), [
@@ -347,7 +349,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         ]);
         $html = $this->landed($response);
 
-        // 土地でない案件の詳細には区画の欄が無いので、断りは上の帯に出し、#lot へは戻さない
+        // 土地でない案件には区画管理の画面が無い（開くと詳細へ送り返す＝2 段の転送でフラッシュが消える）ので、断りは詳細の上の帯に直接出す
         $response->assertRedirect($url);
         $this->assertFlash($html, 'error', '区画を登録できるのは、物件種別が土地の仕入れ案件だけです。');
         $this->assertSame(0, ReProcurementLot::count());
@@ -508,7 +510,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         $html = $this->htmlOf($url);
         $this->assertStringContainsString(self::DELETE_CONFIRM, $this->formSlice($html, $this->deleteForm($lot)));
         $response = $this->submit($this->parseForm($html, $this->deleteForm($lot)), $url);
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $landed = $this->landed($response);
 
         $this->assertLotNotice($landed, 'error', '契約 1 件が紐づいているため、この区画は削除できません。');
@@ -579,14 +581,14 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         $form = $this->fill($this->parseForm($html, $this->editForm($mine)), ['notes' => '書き換え']);
         $form['action'] = route('realestate.procurements.lots.update', [$procurement, $theirs]);
         $response = $this->submit($form, $url);
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $this->assertLotNotice($this->landed($response), 'error', self::NOT_FOUND);
 
         // 削除: 同じく
         $form = $this->parseForm($html, $this->deleteForm($mine));
         $form['action'] = route('realestate.procurements.lots.destroy', [$procurement, $theirs]);
         $response = $this->submit($form, $url);
-        $response->assertRedirect($url . '#lot');
+        $response->assertRedirect($url);
         $this->assertLotNotice($this->landed($response), 'error', self::NOT_FOUND);
 
         // 無い区画・数でない区画
@@ -595,7 +597,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
                 route('realestate.procurements.lots.update', ['procurement' => $procurement->id, 'lot' => $lotId]),
                 ['lot_form' => $lotId, 'lot_number' => '9', 'area_sqm' => '10', 'status' => 'on_sale']
             );
-            $response->assertRedirect($url . '#lot');
+            $response->assertRedirect($url);
             $this->assertLotNotice($this->landed($response), 'error', self::NOT_FOUND);
         }
 
@@ -619,7 +621,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
 
         // 土地でない案件には区画の欄が無いので、断りは上の帯に出す
         $house = $this->procurement(['procurement_code' => 'RE-PRC-003']);
-        $houseUrl = $this->detailUrl($house);
+        $houseUrl = route('realestate.procurements.show', $house);
         $response = $this->actingAs($this->user)->from($houseUrl)->delete(
             route('realestate.procurements.lots.destroy', [$house->id, $mine->id])
         );
@@ -654,7 +656,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         $procurement = $this->landProcurement();
         $lot = $this->procurementLot($procurement);
         $this->user = $this->userWithRole(UserRole::Staff);
-        $url = $this->detailUrl($procurement);
+        $url = route('realestate.procurements.show', $procurement); // 詳細の区画の欄（Task 4 で消える）を見るテスト
 
         $html = $this->htmlOf($url);
         $this->assertStringContainsString('id="lot"', $html);
@@ -674,7 +676,7 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         $procurement = $this->landProcurement();
         $this->user = $this->userWithRole(UserRole::Staff);
 
-        $html = $this->htmlOf($this->detailUrl($procurement));
+        $html = $this->htmlOf(route('realestate.procurements.show', $procurement)); // 詳細の区画の欄（Task 4 で消える）
 
         $this->assertStringContainsString('区画は登録されていません。', $html);
         $this->assertStringNotContainsString(self::CREATE, $html);

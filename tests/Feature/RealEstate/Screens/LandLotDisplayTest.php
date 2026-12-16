@@ -38,7 +38,7 @@ class LandLotDisplayTest extends RealEstateScreenTestCase
             '/data-lot-count[^>]*>\s*区画\s*<span[^>]*>' . $sold . '<\/span>\s*\/\s*' . $total . '/u',
             $html
         );
-        $this->assertStringContainsString('href="' . route('realestate.procurements.show', $land->id) . '#lot"', $html);
+        $this->assertStringContainsString('href="' . route('realestate.procurements.lots', $land->id) . '"', $html);
     }
 
     public function test_only_land_and_project_rows_have_the_lot_subline(): void

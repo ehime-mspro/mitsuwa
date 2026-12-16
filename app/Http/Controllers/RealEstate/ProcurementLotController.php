@@ -152,7 +152,7 @@ class ProcurementLotController extends Controller
     /**
      * 仕入れ案件か区画が見つからないとき（ルートの missing()）。404 にせず理由を出す（決めたこと 6）。
      * - 仕入れ案件が無い → 一覧へ（ProcurementToProjectConverter::GONE。分譲地に変えた・削除した）
-     * - 区画が無い（ほかの土地の区画・消された区画・数でない id）→ 詳細の区画の欄へ（NOT_FOUND）。土地でない案件は区画の欄が無いので上の帯へ
+     * - 区画が無い（ほかの土地の区画・消された区画・数でない id）→ 区画管理の画面へ（NOT_FOUND）。土地でない案件は区画の欄が無いので上の帯へ
      *
      * ⚠ 仕入れ案件が解決できていればルートの値はモデル、解決できなければ送られた生の文字（数でないこともある）。
      */
@@ -184,7 +184,7 @@ class ProcurementLotController extends Controller
     {
         $statuses = implode(',', array_column(LotStatus::cases(), 'value'));
 
-        // 断られたら区画の欄（#lot）へ戻す（既定の戻り先だと詳細の先頭へ戻り、欄の中の理由が画面の外になる。Bug #64 の形）
+        // 断られたら区画管理の画面へ戻す（既定の戻り先はリファラー。Bug #64 の形）
         try {
             $validated = $this->check($request, $statuses, $procurement, $lot, $links);
         } catch (ValidationException $e) {
@@ -242,6 +242,6 @@ class ProcurementLotController extends Controller
 
     private static function back(ReProcurement $procurement): RedirectResponse
     {
-        return redirect(route('realestate.procurements.show', $procurement) . '#lot');
+        return redirect()->route('realestate.procurements.lots', $procurement);
     }
 }

@@ -23,8 +23,8 @@ class StaleLotLinkEditTest extends HousingScreenTestCase
     /** 不動産の詳細の区画の追加のフォームをそのまま送る（候補が 1 件なら自動でつながる）。足した区画を返す */
     private function addLotFromDetail(ReProcurement $land): ReProcurementLot
     {
-        $url = route('realestate.procurements.show', $land);
-        $this->submit($this->parseForm($this->htmlOf($url), 'id="lot-create-form"'), $url)->assertRedirect($url . '#lot');
+        $url = route('realestate.procurements.lots', $land);
+        $this->submit($this->parseForm($this->htmlOf($url), 'id="lot-create-form"'), $url)->assertRedirect($url);
 
         return ReProcurementLot::where('procurement_id', $land->id)->sole();
     }
