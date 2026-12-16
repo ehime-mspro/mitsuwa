@@ -161,4 +161,46 @@ class ProcurementLotsScreenTest extends RealEstateScreenTestCase
         $this->assertStringContainsString(ProcurementToProjectConverter::GONE, $this->actingAs($this->user)
             ->followingRedirects()->get('/realestate/procurements/99999/lots')->getContent());
     }
+
+    /** 区画の保存を不正な値で送り、戻り先を lots 画面にして描き直す（本物の入力エラーと old input） */
+    private function openWithErrors(ReProcurement $land, string $action, array $input, string $method = 'post'): string
+    {
+        $lots = route('realestate.procurements.lots', $land);
+        $r = $this->actingAs($this->user)->from($lots)->{$method}($action, $input);
+        $this->assertTrue(session()->has('errors'));
+        $r->assertRedirect(); // 戻り先は Task 3 まで詳細。入力エラーと old input は次の GET に残るので lots 画面を開く
+
+        return $this->actingAs($this->user)->get($lots)->assertOk()->getContent();
+    }
+
+    public function test_an_add_form_error_reopens_the_form_with_typed_values(): void
+    {
+        $land = $this->landProcurement();
+        $this->procurementLot($land);
+        $html = $this->openWithErrors($land, route('realestate.procurements.lots.store', $land), ['lot_form' => 'new', 'lot_number' => '1', 'area_sqm' => '55.55', 'selling_price' => '1234567', 'notes' => '入力メモXYZ', 'status' => 'on_sale']);
+
+        $this->assertStringContainsString('showActions: true, showAdd: true', $html);
+        $this->assertMatchesRegularExpression('/id="lot-new-lot-number"[^>]*value="1"/', $html);
+        $this->assertMatchesRegularExpression('/id="lot-new-area-sqm"[^>]*value="55.55"/', $html);
+        $this->assertMatchesRegularExpression('/id="lot-new-selling-price"[^>]*value="1234567"/', $html);
+        $this->assertMatchesRegularExpression('/id="lot-new-notes"[^>]*value="入力メモXYZ"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<th[^>]*x-show="showActions"[^>]*style="display: none;"/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<td id="lot-actions-\d+"[^>]*style="display: none;"/', $html);
+    }
+
+    public function test_an_edit_form_error_opens_that_row_with_typed_values(): void
+    {
+        $land = $this->landProcurement();
+        $a = $this->procurementLot($land, ['lot_number' => 1]);
+        $b = $this->procurementLot($land, ['lot_number' => 2]);
+        $html = $this->openWithErrors($land, route('realestate.procurements.lots.update', [$land, $b]), ['lot_form' => (string) $b->id, 'lot_number' => '1', 'area_sqm' => '77.77', 'notes' => '編集メモABC'], 'put');
+
+        $this->assertStringContainsString('showActions: true', $html);
+        $this->assertStringContainsString('id="lot-body-' . $b->id . '" x-data="{ editing: true }"', $html);
+        $this->assertStringContainsString('id="lot-body-' . $a->id . '" x-data="{ editing: false }"', $html);
+        $this->assertMatchesRegularExpression('/id="lot-' . $b->id . '-lot-number"[^>]*value="1"/', $html);
+        $this->assertMatchesRegularExpression('/id="lot-edit-form-' . $b->id . '"/', $html);
+        $this->assertStringContainsString('編集メモABC', $html);
+        $this->assertDoesNotMatchRegularExpression('/id="lot-edit-row-' . $b->id . '"[^>]*x-cloak/', $html);
+    }
 }
