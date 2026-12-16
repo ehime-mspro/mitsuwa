@@ -58,10 +58,6 @@
            style="font-size: 13px;">← 仕入れ案件の詳細に戻る</a>
     </div>
 
-    @if($lotUnselectableNote)
-    <p id="lot-unselectable-note" class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900">{{ $lotUnselectableNote }}</p>
-    @endif
-
     @if(session('lot_notice'))
     <div id="lot-notice" role="status" class="mb-4 flex items-center gap-2 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200">
         <span class="text-sm text-emerald-800 wrap-anywhere">{{ session('lot_notice') }}</span>
@@ -80,6 +76,10 @@
             @endforeach
         </ul>
     </div>
+    @endif
+
+    @if($lotUnselectableNote)
+    <p id="lot-unselectable-note" class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900">{{ $lotUnselectableNote }}</p>
     @endif
 
     <div id="lot" class="bg-white border border-gray-200 rounded-lg p-5 mb-5">

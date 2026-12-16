@@ -77,7 +77,9 @@ class ProcurementLotUnselectableNoteTest extends RealEstateScreenTestCase
         if ($route === 'realestate.procurements.lots') {
             // 区画管理の画面は、ページの先頭（戻るリンクの下・区画の欄より前）に出す
             $this->assertMatchesRegularExpression('/' . $noteHtml . '/u', $html);
-            $this->assertLessThan(strpos($html, 'id="lot-notice"'), strpos($html, self::NOTE_ID), '結果の帯より前に出ていない');
+            // 並び: 結果の帯 → 黄色の 1 行 → 区画一覧のカード
+            $this->assertGreaterThan(strpos($html, 'id="lot-notice"'), strpos($html, self::NOTE_ID), '結果の帯より後ろに出ていない');
+            $this->assertLessThan(strpos($html, '>区画一覧</h2>'), strpos($html, self::NOTE_ID), '区画一覧より前に出ていない');
         } else {
             $this->assertMatchesRegularExpression(
                 '/>' . $heading . '<\/h2>\s*<\/div>\s*(?:<a [^>]*>[\s\S]*?<\/a>\s*)?<\/div>\s*' . $noteHtml . '/u',
