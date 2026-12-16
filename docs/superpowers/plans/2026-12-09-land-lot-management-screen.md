@@ -451,3 +451,27 @@ Expected: `OK`・警告・非推奨 0
 - 観察（欠陥ではない）: 詳細の「収支シミュレーション」パターン A の「粗利額」は、想定販売価格（`getTargetSellingPriceTotal()`。この使い捨てのデータでは 0）から原価を引くので −21,000,000円と出る。区画管理のカードの粗利（区画の販売価格合計から引く）とは別の数で、分譲地の詳細と同じ作り（この計画では変えていない）
 - 観察（欠陥ではない）: 詳細のカードの粗利合計・粗利率は「—」も緑で出る（分譲地の詳細のカードと同じ書き方。区画管理の画面の「—」は黒）
 - 使い捨ての SQLite・一時のログイン用のルート・作業場所のビルド・Playwright の記録・サーバーは片付け、`git status --porcelain` は空
+
+---
+
+## 実測記録 — Task 7（2026-12-16・最後の点検と記録）
+
+### 最後の点検（opus・読み取りだけ・`13.x..HEAD`）
+
+- 判定「直してからマージ」・Critical 0・Important 1・Minor 4
+- Important: 追加のフォーム（`#lot-create-form`）が表より後ろにあった → 直す前に赤のテスト（フォームが `<table` より前にあることを見る。`test_the_sections_are_in_order`）を書いてから、表より前（見出しの行のすぐ下）へ移した
+- Minor 4: routes のコメント・`ContractProcurementLots` の説明を区画管理の画面に合わせる／「操作」の見出しを `@if($canEditLot)` の中へ／空の `<div >` を消す
+- 直しのコミット `6d7ac415`（`.superpowers/sdd/2026-12-09-land-lot-management-screen/final-fix-report.md`）。範囲を絞った再点検（`final-rereview-report.md`）で 5 件とも ADDRESSED・新しい壊れ無し。残った Minor（空の行の colspan・編集の行の colspan の三項演算 など）は BACKLOG の範囲外に書いた
+
+### 全件
+
+- `OK (6388 tests, 79222 assertions)`（PHP 8.3・`--display-phpunit-deprecations` で警告・非推奨 0・5 分 46 秒・184.00 MB）
+
+### 変異の証拠（Task 6）
+
+- 実行役 `.claude/route-coverage-tools/mutate/mutate_llm.py`・結果 `results-land-lot-management-screen.json` / `.txt`・当て直し 6 行の `results-land-lot-management-screen.rerun-T4-S1-S3-R2-R4-D1.json` / `.txt`（どれも git の外。main repo の同じ場所へ写すのは Step 4・コントローラの担当）
+
+### 記録
+
+- BACKLOG に節「土地の区画管理の画面（土地の区画管理 その2）— 未反映」と「バックログ完了状況」の 1 段落・CLAUDE.md の Completed modules の行・ARCHITECTURE.md の `re_procurement_lots` の行を直した。RULES.md には行を足していない（新しい欠陥は無い）
+- 本番へは出していない（反映の手順は BACKLOG の節）
