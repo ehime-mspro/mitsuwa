@@ -829,6 +829,12 @@ Route::middleware(['auth', 'password.change'])->group(function () {
                 ->name('realestate.procurements.update-status');
         });
 
+        // 土地の区画管理の画面（全ロール閲覧可。分譲地の区画管理と同じ見た目）。仕入れ案件が無ければ一覧へ
+        Route::get('/procurements/{procurement}/lots', [\App\Http\Controllers\RealEstate\ProcurementLotController::class, 'index'])
+            ->missing(fn () => redirect()->route('realestate.procurements.index')
+                ->with('error', \App\Services\RealEstate\ProcurementToProjectConverter::GONE))
+            ->name('realestate.procurements.lots');
+
         // 土地の区画（1 案件に何区画でも。登録・編集は経営層+管理者、削除は経営層のみ）。
         // {lot} はその仕入れ案件の区画に絞る（scopeBindings）。見つからなければ 404 にせず、詳細の区画の欄へ戻して理由を出す
         // （仕入れ案件も無ければ一覧へ。ProcurementLotController::missing()）

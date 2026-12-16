@@ -8,7 +8,10 @@ use App\Models\ReProcurement;
 use App\Models\ReProcurementLot;
 use App\Services\RealEstate\ProcurementToProjectConverter;
 use App\Support\AreaConverter;
+use App\Support\ContractProcurementLots;
 use App\Support\DeletionBlockers;
+use App\Support\LotStatusAutomation;
+use App\Support\ProcurementLotTable;
 use App\Support\ProcurementLotLinks;
 use App\Support\TsuboPrice;
 use Illuminate\Http\RedirectResponse;
@@ -53,6 +56,33 @@ class ProcurementLotController extends Controller
 
     /** 画面を開いたあとで、区画を選んでいないものの顔ぶれが変わったときの断り（入力エラー。決まり 5） */
     public const LINK_STALE = '区画を選んでいない契約・建売物件・注文住宅が、画面を開いたあとで変わりました。紐づけるものを確かめて、もう一度登録してください。';
+
+    /** GET /realestate/procurements/{procurement}/lots（区画管理の画面。値の作り方は詳細画面の区画の欄と同じ） */
+    public function index(ReProcurement $procurement)
+    {
+        if (! $procurement->property_type?->isLandOnly()) {
+            return redirect()->route('realestate.procurements.show', $procurement)->with('error', self::LAND_ONLY);
+        }
+
+        $lots = $procurement->lots;
+        $lotBlockers = DeletionBlockers::forEachProcurementLotId($lots->pluck('id')->all());
+        $lotLinks = ProcurementLotLinks::candidates($procurement);
+        $lotLinkFingerprint = ProcurementLotLinks::fingerprint($lotLinks);
+        $lotUnselectableNote = ContractProcurementLots::unselectableNote($procurement);
+        $lotCreateDefaults = [
+            'lot_number'    => $lots->isEmpty() ? 1 : (int) $lots->max('lot_number') + 1,
+            'area_sqm'      => $lots->isEmpty() ? $procurement->land_area_sqm : null,
+            'selling_price' => $lots->isEmpty() ? $procurement->target_selling_price_land : null,
+            'status'        => LotStatusAutomation::unsoldLotStatus($procurement->status)->value,
+        ];
+        $conversionRefusal = ProcurementToProjectConverter::refusal($procurement);
+        $table = ProcurementLotTable::build($procurement);
+
+        return view('realestate.procurements.lots', compact(
+            'procurement', 'lots', 'lotBlockers', 'lotLinks', 'lotLinkFingerprint', 'lotUnselectableNote',
+            'lotCreateDefaults', 'conversionRefusal', 'table'
+        ));
+    }
 
     /** POST /realestate/procurements/{procurement}/lots */
     public function store(Request $request, ReProcurement $procurement): RedirectResponse
