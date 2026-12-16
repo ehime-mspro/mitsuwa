@@ -19,9 +19,9 @@ use Tests\Feature\RealEstate\Screens\RealEstateScreenTestCase;
  */
 class ContractProcurementLotsTest extends RealEstateScreenTestCase
 {
-    private const NOTE_1 = '空いている区画（1号地）がどれも販売中・商談中でないため、不動産の契約の登録画面では選べません。土地として売るときは、区画の表で区画を「販売中」にしてください。';
+    private const NOTE_1 = '空いている区画（1号地）がどれも販売中・商談中でないため、不動産の契約の登録画面では選べません。土地として売るときは、区画管理の画面で区画を「販売中」にしてください。';
 
-    private const LOTLESS_1 = '区画を選べません。空いている区画（1号地）がどれも販売中・商談中でないためです。区画につなぐときは、仕入れ案件の詳細の区画の表で区画を「販売中」にしてから、この画面を開き直して選んでください。';
+    private const LOTLESS_1 = '区画を選べません。空いている区画（1号地）がどれも販売中・商談中でないためです。区画につなぐときは、仕入れ案件の区画管理の画面で区画を「販売中」にしてから、この画面を開き直して選んでください。';
 
     /** 区画を選んでいない契約（#21 の形）。値は contractOn() と同じで procurement_lot_id だけ null */
     private function lotlessContractOn(ReProcurement $land): ReContract
@@ -79,7 +79,7 @@ class ContractProcurementLotsTest extends RealEstateScreenTestCase
         }
 
         $this->assertSame(
-            '空いている区画（1号地・2号地・3号地・4号地・5号地・6号地・7号地・8号地・9号地・10号地）がどれも販売中・商談中でないため、不動産の契約の登録画面では選べません。土地として売るときは、区画の表で区画を「販売中」にしてください。',
+            '空いている区画（1号地・2号地・3号地・4号地・5号地・6号地・7号地・8号地・9号地・10号地）がどれも販売中・商談中でないため、不動産の契約の登録画面では選べません。土地として売るときは、区画管理の画面で区画を「販売中」にしてください。',
             ContractProcurementLots::unselectableNote($land->fresh()),
         );
     }
@@ -233,7 +233,7 @@ class ContractProcurementLotsTest extends RealEstateScreenTestCase
             ContractProcurementLots::lotlessContractNote($land->fresh(), $this->lotlessContractOn($land)),
         );
         $this->assertSame(
-            '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画につなぐときは、仕入れ案件の詳細で区画を足してください（足した区画は、区画を選んでいない契約・建売・注文住宅のどれかに紐づきます）。',
+            '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画につなぐときは、仕入れ案件の区画管理の画面で区画を足してください（足した区画は、区画を選んでいない契約・建売・注文住宅のどれかに紐づきます）。',
             ContractProcurementLots::LOTLESS_ALL_TAKEN,
         );
     }

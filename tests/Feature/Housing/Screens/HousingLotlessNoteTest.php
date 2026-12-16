@@ -26,7 +26,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 class HousingLotlessNoteTest extends HousingScreenTestCase
 {
-    private const NOTE = '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画を選ぶときは、仕入れ案件の詳細で区画を足してから、この画面を開き直して選んでください。';
+    private const NOTE = '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画を選ぶときは、仕入れ案件の区画管理の画面で区画を足してから、この画面を開き直して選んでください。';
 
     /** 区画を取る不動産の契約（仕入れ土地販売） */
     private function takeByContract(ReProcurement $land, ReProcurementLot $lot): void

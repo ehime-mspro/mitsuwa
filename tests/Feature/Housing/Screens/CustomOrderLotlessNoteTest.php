@@ -30,7 +30,7 @@ class CustomOrderLotlessNoteTest extends HousingScreenTestCase
 {
     private const NOTE_START = '<div id="lotless-note"';
 
-    private const NOTE = '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画を選ぶときは、仕入れ案件の詳細で区画を足してから、この画面を開き直して選んでください。';
+    private const NOTE = '区画を選べません。この土地の区画はどれも、ほかの契約・建売・注文住宅に紐づいています。区画を選ぶときは、仕入れ案件の区画管理の画面で区画を足してから、この画面を開き直して選んでください。';
 
     private const SAVE_NOTE = [
         'order' => '区画を選ばずに保存すると、今のまま（区画なし）で保存します（「契約」へ進めるときは区画を選んでください）。',
