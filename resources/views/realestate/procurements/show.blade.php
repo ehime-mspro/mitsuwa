@@ -254,7 +254,7 @@
                     <tr class="hover:bg-gray-50">
                         <td class="px-3 py-2.5 border-b border-gray-100 text-sm text-center">{{ $lot->lot_number }}</td>
                         <td class="py-2.5 border-b border-gray-100 text-sm whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ $lot->area_sqm }} ㎡</td>
-                        <td class="py-2.5 border-b border-gray-100 text-sm whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ $lot->getAreaTsubo() }} 坪</td>
+                        <td class="py-2.5 border-b border-gray-100 text-sm whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ number_format($lot->getAreaTsubo(), 2) }} 坪</td>
                         <td class="py-2.5 border-b border-gray-100 text-sm whitespace-nowrap" style="text-align: right; padding-right: 16px;">
                             @if($lot->selling_price)
                                 {{ number_format($lot->selling_price) }}円
