@@ -190,9 +190,89 @@
         </div>
     </div>
 
-    {{-- 土地の区画（土地のときだけ） --}}
+    {{-- 区画管理（土地のときだけ。要約と簡単な表。区画の追加・編集・削除・分譲地に変えるは区画管理の画面）。
+         原価合計・粗利合計・粗利率は原価管理のカードの effectiveTotal から出す（分譲地の詳細と同じ作り） --}}
     @if($procurement->property_type->isLandOnly())
-        @include('realestate.procurements._lot_section')
+    <div id="lot" class="bg-white border border-gray-200 rounded-lg p-5 mb-5">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+            <div class="flex items-center gap-2">
+                <span class="w-1 h-5 bg-emerald-600 rounded-sm"></span>
+                <h2 class="text-base font-bold text-gray-900">区画管理</h2>
+            </div>
+            <a href="{{ route('realestate.procurements.lots', $procurement) }}"
+               class="px-3.5 py-1.5 bg-emerald-600 text-white text-sm font-semibold rounded-md hover:bg-emerald-700 transition-colors"
+               style="font-size: 13px; display: inline-flex; align-items: center; gap: 6px;">
+                区画管理を開く
+                <svg style="width: 14px; height: 14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+            </a>
+        </div>
+        @if($lotUnselectableNote)
+        <p id="lot-unselectable-note" class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900">{{ $lotUnselectableNote }}</p>
+        @endif
+        <div class="border border-gray-200 rounded-md overflow-hidden grid-2col-sm" style="display: grid; grid-template-columns: repeat(6, 1fr);">
+            <div style="padding: 14px 16px; text-align: center; border-right: 1px solid #e5e7eb;">
+                <div style="font-size: 11px; color: #6b7280; font-weight: 500; margin-bottom: 4px;">区画数</div>
+                <div style="font-size: 16px; font-weight: 700;">{{ $lots->count() }}</div>
+            </div>
+            <div style="padding: 14px 16px; text-align: center; border-right: 1px solid #e5e7eb;">
+                <div style="font-size: 11px; color: #6b7280; font-weight: 500; margin-bottom: 4px;">成約</div>
+                <div style="font-size: 16px; font-weight: 700; color: #059669;">{{ $procurement->getSoldLotCount() }}</div>
+            </div>
+            <div style="padding: 14px 16px; text-align: center; border-right: 1px solid #e5e7eb;">
+                <div style="font-size: 11px; color: #6b7280; font-weight: 500; margin-bottom: 4px;">販売価格合計</div>
+                <div style="font-size: 16px; font-weight: 700;">{{ $procurement->getLotSellingPriceTotal() ? number_format($procurement->getLotSellingPriceTotal()) . '円' : '—' }}</div>
+            </div>
+            <div style="padding: 14px 16px; text-align: center; border-right: 1px solid #e5e7eb;">
+                <div style="font-size: 11px; color: #6b7280; font-weight: 500; margin-bottom: 4px;">原価合計</div>
+                <div style="font-size: 16px; font-weight: 700;" x-text="formatMoney(effectiveTotal) + '円'"></div>
+            </div>
+            <div style="padding: 14px 16px; text-align: center; border-right: 1px solid #e5e7eb;">
+                <div style="font-size: 11px; color: #6b7280; font-weight: 500; margin-bottom: 4px;">粗利合計</div>
+                <div style="font-size: 16px; font-weight: 700; color: #059669;" x-text="lotProfitDisplay"></div>
+            </div>
+            <div style="padding: 14px 16px; text-align: center;">
+                <div style="font-size: 11px; color: #6b7280; font-weight: 500; margin-bottom: 4px;">粗利率</div>
+                <div style="font-size: 16px; font-weight: 700; color: #059669;" x-text="lotProfitRateDisplay"></div>
+            </div>
+        </div>
+        @if($lots->isNotEmpty())
+        <div class="border border-gray-200 rounded-md overflow-hidden" style="margin-top: 12px;">
+            <div class="scroll-hint at-start">
+            <div class="scroll-hint-inner">
+            <table class="w-full border-collapse" style="min-width: 640px;">
+                <thead>
+                    <tr>
+                        <th class="px-3 py-2.5 text-center text-xs font-semibold text-gray-600 bg-gray-50 border-b-2 border-gray-200 whitespace-nowrap">号地</th>
+                        <th class="py-2.5 text-xs font-semibold text-gray-600 bg-gray-50 border-b-2 border-gray-200 whitespace-nowrap" style="text-align: right; padding-right: 16px;">面積</th>
+                        <th class="py-2.5 text-xs font-semibold text-gray-600 bg-gray-50 border-b-2 border-gray-200 whitespace-nowrap" style="text-align: right; padding-right: 16px;">坪数</th>
+                        <th class="py-2.5 text-xs font-semibold text-gray-600 bg-gray-50 border-b-2 border-gray-200 whitespace-nowrap" style="text-align: right; padding-right: 16px;">販売価格</th>
+                        <th class="px-3 py-2.5 text-center text-xs font-semibold text-gray-600 bg-gray-50 border-b-2 border-gray-200 whitespace-nowrap">ステータス</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($lots as $lot)
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-3 py-2.5 border-b border-gray-100 text-sm text-center">{{ $lot->lot_number }}</td>
+                        <td class="py-2.5 border-b border-gray-100 text-sm whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ $lot->area_sqm }} ㎡</td>
+                        <td class="py-2.5 border-b border-gray-100 text-sm whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ $lot->getAreaTsubo() }} 坪</td>
+                        <td class="py-2.5 border-b border-gray-100 text-sm whitespace-nowrap" style="text-align: right; padding-right: 16px;">
+                            @if($lot->selling_price)
+                                {{ number_format($lot->selling_price) }}円
+                            @else
+                                <span class="text-gray-400">—</span>
+                            @endif
+                        </td>
+                        <td class="px-3 py-2.5 border-b border-gray-100 text-center whitespace-nowrap"><span class="badge {{ $lot->status->badgeClass() }}">{{ $lot->status->label() }}</span></td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+            </div>
+            <div class="scroll-hint-text">← スクロールできます →</div>
+            </div>
+        </div>
+        @endif
+    </div>
     @endif
 
     {{-- 契約情報（契約が無いときはカードごと出さない） --}}
@@ -489,6 +569,19 @@ function procurementDetail() {
         costMessage: '',
         simA: { sellingPrice: {{ $procurement->getTargetSellingPriceTotal() ?? 0 }} },
         simB: { targetRate: 20 },
+        // 区画管理のカード連動用（分譲地の詳細と同じ）
+        lotSellingTotal: {{ (int) $procurement->getLotSellingPriceTotal() }},
+        allLotsHavePrice: {{ $procurement->allLotsHaveSellingPrice() ? 'true' : 'false' }},
+
+        get lotProfitDisplay() {
+            if (!this.allLotsHavePrice) return '—';
+            return this.formatMoney(this.lotSellingTotal - this.effectiveTotal) + '円';
+        },
+        get lotProfitRateDisplay() {
+            if (!this.allLotsHavePrice || !this.lotSellingTotal) return '—';
+            var rate = ((this.lotSellingTotal - this.effectiveTotal) / this.lotSellingTotal * 100);
+            return rate.toFixed(1) + '%';
+        },
         baseUrl: '{{ url("/realestate/procurements/" . $procurement->id . "/costs") }}',
 
         // --- 原価合計 ---

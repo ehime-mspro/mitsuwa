@@ -54,21 +54,37 @@ class ProcurementLotUnselectableNoteTest extends RealEstateScreenTestCase
         ]);
     }
 
-    public function test_the_note_is_shown_once_right_below_the_lot_heading(): void
+    /** @return array<string, array{0: string, 1: string}> 画面の名前・見出し */
+    public static function screens(): array
+    {
+        return [
+            '詳細（区画管理のカード）' => ['realestate.procurements.show', '区画管理'],
+            '区画管理の画面'          => ['realestate.procurements.lots', '区画一覧'],
+        ];
+    }
+
+    #[DataProvider('screens')]
+    public function test_the_note_is_shown_once_right_below_the_lot_heading(string $route, string $heading): void
     {
         $land = $this->landProcurement();
         $this->procurementLot($land, ['status' => 'unsold']);
         $html = $this->actingAs($this->user)->withSession(['lot_notice' => '区画を登録しました。'])
-            ->get(route('realestate.procurements.show', $land))->assertOk()->getContent();
+            ->get(route($route, $land))->assertOk()->getContent();
 
         $this->assertSame(1, substr_count($html, self::NOTE_ID));
-        $this->assertMatchesRegularExpression(
-            '/>区画<\/h2>\s*<\/div>\s*<p id="lot-unselectable-note" class="[^"]*bg-amber-50[^"]*">'
-                . preg_quote(str_replace(':numbers', '1号地', ContractProcurementLots::NOT_ON_SALE), '/') . '<\/p>/u',
-            $html,
-        );
-        $this->assertLessThan(strpos($html, 'id="lot-notice"'), strpos($html, self::NOTE_ID), '結果の帯より前に出ていない');
-        $this->assertLessThan(strpos($html, self::NOTE_ID), strpos($html, '<div id="lot"'), '区画の欄の外に出ている');
+        $noteHtml = '<p id="lot-unselectable-note" class="[^"]*bg-amber-50[^"]*">'
+            . preg_quote(str_replace(':numbers', '1号地', ContractProcurementLots::NOT_ON_SALE), '/') . '<\/p>';
+        if ($route === 'realestate.procurements.lots') {
+            // 区画管理の画面は、ページの先頭（戻るリンクの下・区画の欄より前）に出す
+            $this->assertMatchesRegularExpression('/' . $noteHtml . '/u', $html);
+            $this->assertLessThan(strpos($html, 'id="lot-notice"'), strpos($html, self::NOTE_ID), '結果の帯より前に出ていない');
+        } else {
+            $this->assertMatchesRegularExpression(
+                '/>' . $heading . '<\/h2>\s*<\/div>\s*(?:<a [^>]*>[\s\S]*?<\/a>\s*)?<\/div>\s*' . $noteHtml . '/u',
+                $html,
+            );
+            $this->assertLessThan(strpos($html, '>区画数</div>'), strpos($html, self::NOTE_ID), '6 枚より前に出ていない');
+        }
     }
 
     public function test_staff_sees_the_note(): void
@@ -76,8 +92,10 @@ class ProcurementLotUnselectableNoteTest extends RealEstateScreenTestCase
         $land = $this->landProcurement();
         $this->procurementLot($land, ['status' => 'unsold']);
 
-        $this->actingAs($this->userWithRole(UserRole::Staff))->get(route('realestate.procurements.show', $land))
-            ->assertOk()->assertSee(self::NOTE_ID, false);
+        $staff = $this->userWithRole(UserRole::Staff);
+        foreach (['realestate.procurements.show', 'realestate.procurements.lots'] as $route) {
+            $this->actingAs($staff)->get(route($route, $land))->assertOk()->assertSee(self::NOTE_ID, false);
+        }
     }
 
     /** 区画 1 に契約の前の建売（区画は販売中のまま・取られている） */
@@ -87,9 +105,9 @@ class ProcurementLotUnselectableNoteTest extends RealEstateScreenTestCase
         $lot = $this->procurementLot($land, ['status' => 'on_sale']);
         $this->buildingOn($land, $lot);
 
-        $html = $this->htmlOf(route('realestate.procurements.show', $land));
-
-        $this->assertStringContainsString('>' . ContractProcurementLots::ALL_TAKEN . '</p>', $html);
+        foreach (['realestate.procurements.show', 'realestate.procurements.lots'] as $route) {
+            $this->assertStringContainsString('>' . ContractProcurementLots::ALL_TAKEN . '</p>', $this->htmlOf(route($route, $land)));
+        }
     }
 
     /** @return array<string, array{0: string}> */
@@ -116,7 +134,9 @@ class ProcurementLotUnselectableNoteTest extends RealEstateScreenTestCase
             $this->procurementLot($land, ['status' => 'unsold']);
         }
 
-        $this->assertStringNotContainsString(self::NOTE_ID, $this->htmlOf(route('realestate.procurements.show', $land)));
+        foreach (['realestate.procurements.show', 'realestate.procurements.lots'] as $route) {
+            $this->assertStringNotContainsString(self::NOTE_ID, $this->htmlOf(route($route, $land)));
+        }
     }
 
     /** @return array<string, array{0: string, 1: bool}> */

@@ -656,11 +656,13 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         $procurement = $this->landProcurement();
         $lot = $this->procurementLot($procurement);
         $this->user = $this->userWithRole(UserRole::Staff);
-        $url = route('realestate.procurements.show', $procurement); // 詳細の区画の欄（Task 4 で消える）を見るテスト
+        $url = $this->detailUrl($procurement); // 区画管理の画面
 
         $html = $this->htmlOf($url);
         $this->assertStringContainsString('id="lot"', $html);
-        $this->assertStringContainsString('132.69㎡（40.13坪）', $this->row($html, $lot));
+        $row = $this->row($html, $lot);
+        $this->assertStringContainsString('132.69 ㎡', $row);
+        $this->assertStringContainsString('40.13 坪', $row);
         foreach ([self::CREATE, $this->editForm($lot), $this->deleteForm($lot), 'id="lot-edit-row-' . $lot->id . '"'] as $needle) {
             $this->assertStringNotContainsString($needle, $html);
         }
@@ -676,9 +678,9 @@ class ProcurementLotScreensTest extends RealEstateScreenTestCase
         $procurement = $this->landProcurement();
         $this->user = $this->userWithRole(UserRole::Staff);
 
-        $html = $this->htmlOf(route('realestate.procurements.show', $procurement)); // 詳細の区画の欄（Task 4 で消える）
+        $html = $this->htmlOf($this->detailUrl($procurement)); // 区画管理の画面
 
-        $this->assertStringContainsString('区画は登録されていません。', $html);
+        $this->assertStringContainsString('区画がありません。', $html);
         $this->assertStringNotContainsString(self::CREATE, $html);
     }
 

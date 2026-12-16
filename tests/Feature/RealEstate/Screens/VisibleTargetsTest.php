@@ -110,7 +110,7 @@ class VisibleTargetsTest extends RealEstateScreenTestCase
         }
 
         $user = $this->userWith(UserRole::Manager, ...$departments);
-        $html = $this->actingAs($user)->get(route('realestate.procurements.show', $procurement))->assertOk()->getContent();
+        $html = $this->actingAs($user)->get(route('realestate.procurements.lots', $procurement))->assertOk()->getContent();
 
         $this->assertSame(1, preg_match('#CO-00[12] (?:大西邸|石井邸)</(a|span)>(\s*)、#u', $html, $m), '「、」でつないだ所が見つからない');
         $this->assertSame($tag, $m[1]);

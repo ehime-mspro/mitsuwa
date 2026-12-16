@@ -19,7 +19,6 @@ use App\Support\ContractProcurementLots;
 use App\Support\DeletionBlockers;
 use App\Support\LotStatusAutomation;
 use App\Support\ProcurementLotClaims;
-use App\Support\ProcurementLotLinks;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -201,35 +200,11 @@ class ProcurementController extends Controller
         $schedule        = app(\App\Services\ScheduleCardService::class)->build($procurement);
         $scheduleCanEdit = $request->user()->role->isManagerOrAbove();
 
-        // 土地の区画（土地のときだけ欄を出す。1 案件に何区画でも。設計書 §5.1）
-        // - $lots: 号地の順 ／ $lotBlockers: 区画 id → その区画に紐づいているもの（削除を断る理由と同じ。DeletionBlockers）
-        // - $lotCreateDefaults: 追加のフォームの初期値。区画が無いときだけ土地面積・想定販売価格（土地）。ステータスは案件のステータスで決める（販売中より前は未販売・売っているなら販売中）
-        //   （区画を選んでいない契約などがある土地は、ステータスの欄の代わりに紐づけるものを出し、ステータスはサーバーが決める）。
-        //   区画が 1 つ以上あれば「いちばん大きい号地＋1」・面積と販売価格は空
-        // - $lotLinks: 区画を足すときに紐づけるもの（区画を選んでいない契約・建売・契約以降の注文住宅。設計書 2026-11-22-lot-link-on-add）
-        //   ／ $lotLinkFingerprint: 開いたときの候補（追加のフォームの hidden。登録のときに今の候補と比べる）
-        // - $lotUnselectableNote: 見出しの下の黄色の 1 行（販売中なのに不動産の契約の登録画面で選べない理由。出さないときは null。
-        //   判定は契約の登録画面の選択肢と同じ ContractProcurementLots。設計書 2026-12-07-land-lot-unselectable-note）
-        $lots              = $procurement->property_type?->isLandOnly() ? $procurement->lots : collect();
-        $lotBlockers       = DeletionBlockers::forEachProcurementLotId($lots->pluck('id')->all());
-        $lotLinks          = $procurement->property_type?->isLandOnly() ? ProcurementLotLinks::candidates($procurement) : [];
-        $lotLinkFingerprint = ProcurementLotLinks::fingerprint($lotLinks);
+        // 土地の区画の要約のカード（土地のときだけ。区画の追加・編集・削除・分譲地に変えるは区画管理の画面）
+        // - $lots: 号地の順 ／ $lotUnselectableNote: カード見出しの下の黄色の 1 行（販売中なのに不動産の契約の登録画面で選べない理由。
+        //   出さないときは null。判定は契約の登録画面の選択肢と同じ ContractProcurementLots。設計書 2026-12-07-land-lot-unselectable-note）
+        $lots                = $procurement->property_type?->isLandOnly() ? $procurement->lots : collect();
         $lotUnselectableNote = $procurement->property_type?->isLandOnly() ? ContractProcurementLots::unselectableNote($procurement) : null;
-        $lotCreateDefaults = $lots->isEmpty()
-            ? [
-                'lot_number'    => 1,
-                'area_sqm'      => $procurement->land_area_sqm,
-                'selling_price' => $procurement->target_selling_price_land,
-                'status'        => LotStatusAutomation::unsoldLotStatus($procurement->status)->value,
-            ]
-            : [
-                'lot_number'    => (int) $lots->max('lot_number') + 1,
-                'area_sqm'      => null,
-                'selling_price' => null,
-                'status'        => LotStatusAutomation::unsoldLotStatus($procurement->status)->value,
-            ];
-        // 「分譲地に変える」を押せない理由（変えられるなら null）。画面はこの値だけを見る（サービスを自分では呼ばない）
-        $conversionRefusal = ProcurementToProjectConverter::refusal($procurement);
 
         // この案件を土地元にしている建売・注文住宅（「建売・注文住宅」のカード。設計書 2026-12-06-procurement-housing-links）
         // - $housingLinks: 表の行（建売が先・それぞれ id の順。1 件も無ければカードを出さない）
@@ -243,7 +218,7 @@ class ProcurementController extends Controller
             'costAliasMap', 'costSkipList', 'costSubtotalKws',
             'deletionBlockers', 'deletionBlockersSummary',
             'schedule', 'scheduleCanEdit',
-            'lots', 'lotBlockers', 'lotCreateDefaults', 'lotLinks', 'lotLinkFingerprint', 'lotUnselectableNote', 'conversionRefusal',
+            'lots', 'lotUnselectableNote',
             'housingLinks', 'procurementInUse'
         ));
     }

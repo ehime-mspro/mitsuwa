@@ -140,6 +140,12 @@ class ReProcurement extends Model
         return (int) $this->lots->sum('selling_price');
     }
 
+    /** 成約の区画の数（ReProject::getSoldLotCount() と同じ形） */
+    public function getSoldLotCount(): int
+    {
+        return $this->lots->where('status', 'sold')->count();
+    }
+
     /** 全区画に販売価格が入っているか（区画が無ければ false。ReProject と同じ名前） */
     public function allLotsHaveSellingPrice(): bool
     {
