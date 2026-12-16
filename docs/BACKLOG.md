@@ -9194,7 +9194,7 @@ Bug #159 の節の範囲外に残した 2 つのテストの穴（① と ③）
 ### 範囲外
 
 - 住宅事業の区画をステータスで絞ること（Bug #159 の範囲外のまま）
-- 本番に残る `_lot_section.blade.php` を消すこと（rsync は消さない。利用者の承認のうえ、md5 が消す前の版と一致するときだけ）
+- 本番に残る `_lot_section.blade.php` を消すこと（rsync は消さない。利用者の承認のうえ、md5 が消す前の版と一致するときだけ）（→ 2026-12-16 に消した。下の「本番反映」の表の 5）
 - 最後の点検の Minor（直していない・動きは変わらない）: 空の行の `colspan="10"` が一般担当で 1 つ多い／編集の行の colspan の三項演算が `@if($canEditLot)` の中で冗長／粗利率が区画管理の画面で 40%・詳細のカードで 40.0%／`index()` が一般担当にも `candidates()`・`refusal()` を求める／一般担当に「操作」の見出しが出ないことのテストが無い／編集の行の x-cloak／`use` の順／Alpine の開け閉めを動かすテストが無い／`detailUrl()` の名前／詳細のカードの `area_sqm` が整形なし／`ProcurementLotSummaryCardTest` の正規表現／黄色の 1 行が区画管理の画面と詳細の両方に出る（仕様どおり）
 
 ### 本番反映の手順
@@ -9218,10 +9218,11 @@ Bug #159 の節の範囲外に残した 2 つのテストの穴（① と ③）
 | 2 外からの確かめ（ログインしない・送らない） | ログイン画面・区画管理の画面 | ログイン画面 200・`app-o1yvrcrl.css` を読む ／ `/system/manage/index.php/realestate/procurements/9/lots` はログイン画面へ 302 |
 | 3 本番の読み取り（反映のあと・読むだけ） | md5・構文・ビュー・記録・キャッシュ・ビルド・ルート・新しいクラス | 送ったアプリの 10 本と読み込みの表 2 本の **12 本とも手元（`a8a53a1b`）と md5 が一致** ／ 変えた PHP 8 本の `php -l` ok ／ コンパイル済みビュー **333 本 / INVALID 0**（手元の 331 本＋本番に残る `components/app-layout`＋本番に残る `_lot_section.blade.php`＝見込みどおり）／ `laravel.log` は Nov 18 01:45（3333 行）のまま＝反映のあとのエラー 0 件（tinker を動かしたあとも）／ `bootstrap/cache` は 12/16 13:43 に作り直し（`config.php`・`routes-v7.php` 600、名簿 2 つ 700）・`routes-v7.php` は 709,483 → 711,403 バイト（ルートが 1 本増えた）／ build はアプリ側・公開側とも `app-o1yvrcrl.css`・`app-NiVQbl_Q.js` だけ ／ ルート **502 本**（`route:list --json`）・`realestate.procurements.lots`（GET\|HEAD `realestate/procurements/{procurement}/lots`）が 1 本 ／ 本番の PHP 8.3 で `App\Support\ProcurementLotTable` が読める ／ `vendor/bin/phpunit` は無い |
 | 4 残っている古いビュー | `resources/views/realestate/procurements/_lot_section.blade.php` | 本番に残っている（rsync は消さない）。md5 は消す前の版（`46946929`）と同じ `2efd2f1f…`。どこからも読まれない |
+| 5 古いビューを消す（利用者の承認のうえ） | 同じファイル | 消す直前の md5 が `2efd2f1f…` と一致したので消した ／ 本番の `resources/views` と `app` で `_lot_section` を書いているのは `lots.blade.php` の Blade のコメント 1 か所だけ（読み込みは無い）／ `laravel.log` は Nov 18 01:45（3333 行）のまま ／ ログイン画面 200 |
 
 ⚠ ログインした画面での確認はしていない。区画の登録・保存も本番では送っていない（動きはテスト・変異・使い捨ての環境の実ブラウザで確かめてある）。
 
-⚠ `origin/13.x` への push は反映のときはしていない（origin/13.x = `0bde1a23`）。
+⚠ `origin/13.x` への push は反映のときはしていない（origin/13.x = `0bde1a23`）。→ 2026-12-16 に push 済み（`0bde1a23..af5ad3de`）。
 
 ## バックログ完了状況
 
@@ -9465,7 +9466,7 @@ lint（INVALID 0）と、ログイン済みの実 Chrome での目視まで確�
 
 **区画のステータスの自動の動き（2026-12-09〜11・土地の区画管理 その1）は 2026-12-16 に本番反映済み**（上の節。`13.x` = `46946929`〈反映のときは push していない〉・本番の 17 本が手元と md5 で一致・本番のビュー 332 本の lint〈INVALID 0〉・`laravel.log` は Nov 18 01:45 のまま・新しい決まりと食い違う本番の区画 5 つ〈土地 #9・#7・#18 の 1号地・分譲地 #7 の 2号地と 4号地〉は書き換えていない。案件〈仕入れ案件・分譲地〉を手で「販売中」にすると、その案件の未販売の区画が販売中になり、販売中・販売済から販売中より前へ戻すと、何にも紐づいていない販売中の区画が未販売に戻る〈利用者の決定・イ〉。紐付けが外れて区画を戻すとき・契約の無い建売につなぐとき・区画を足すフォームの初期値も、案件のステータスで未販売か販売中を決める。決まりは新しいクラス `App\Support\LotStatusAutomation` の 1 か所で、手で案件のステータスを変える 4 か所は保存と区画の書き換えを 1 つのトランザクションにした。全件 6355 本・変異 22 行〈穴 0・等価 0〉・ビュー 331 本の lint〈INVALID 0〉・実ブラウザで確認・最後の点検〈直してからマージ → Minor のコメントと `use` を直した〉。DB 変更・ルート変更なし・新しいクラスが 1 つ＝本番反映では main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`）。
 
-**土地の区画管理の画面（2026-12-09〜16・土地の区画管理 その2）は 2026-12-16 に本番反映済み**（上の節。`13.x` = `a8a53a1b`〈反映のときは push していない〉・本番のアプリの 10 本と読み込みの表 2 本が手元と md5 で一致・本番のビュー 333 本の lint〈INVALID 0〉・ルート 502 本・`laravel.log` は Nov 18 01:45 のまま・本番に古い `_lot_section.blade.php` が残る〈どこからも読まれない〉。仕入れ案件（土地）の区画の登録・編集・削除と「分譲地に変える」を新しい区画管理の画面〈`realestate.procurements.lots`・全員が開ける・ルート 1 本〉へ移し、区画ごとの原価額・粗利額と 6 つの合計を分譲地と同じ見え方で出す。詳細には要約の「区画管理」のカードだけを残す。新しいクラス `App\Support\ProcurementLotTable`。全件 6388 本・変異 22 行〈穴 0・等価 0〉・ビュー 331 本の lint〈INVALID 0〉・実ブラウザ 7 項目・最後の点検〈直してからマージ → Important 1 と Minor 4 を直した〉。DB 変更なし・新しいクラスが 1 つ＝main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh` で出した）。
+**土地の区画管理の画面（2026-12-09〜16・土地の区画管理 その2）は 2026-12-16 に本番反映済み**（上の節。`13.x` = `a8a53a1b`〈反映のときは push していない〉・本番のアプリの 10 本と読み込みの表 2 本が手元と md5 で一致・本番のビュー 333 本の lint〈INVALID 0〉・ルート 502 本・`laravel.log` は Nov 18 01:45 のまま・本番に残った古い `_lot_section.blade.php` は同じ日に md5 を確かめて消した。仕入れ案件（土地）の区画の登録・編集・削除と「分譲地に変える」を新しい区画管理の画面〈`realestate.procurements.lots`・全員が開ける・ルート 1 本〉へ移し、区画ごとの原価額・粗利額と 6 つの合計を分譲地と同じ見え方で出す。詳細には要約の「区画管理」のカードだけを残す。新しいクラス `App\Support\ProcurementLotTable`。全件 6388 本・変異 22 行〈穴 0・等価 0〉・ビュー 331 本の lint〈INVALID 0〉・実ブラウザ 7 項目・最後の点検〈直してからマージ → Important 1 と Minor 4 を直した〉。DB 変更なし・新しいクラスが 1 つ＝main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh` で出した）。
 
 その他の新規要件は別途追記する。
 
