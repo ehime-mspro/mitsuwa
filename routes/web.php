@@ -836,7 +836,7 @@ Route::middleware(['auth', 'password.change'])->group(function () {
             ->name('realestate.procurements.lots');
 
         // 土地の区画（1 案件に何区画でも。登録・編集は経営層+管理者、削除は経営層のみ）。
-        // {lot} はその仕入れ案件の区画に絞る（scopeBindings）。見つからなければ 404 にせず、詳細の区画の欄へ戻して理由を出す
+        // {lot} はその仕入れ案件の区画に絞る（scopeBindings）。見つからなければ 404 にせず、区画管理の画面へ戻して理由を出す
         // （仕入れ案件も無ければ一覧へ。ProcurementLotController::missing()）
         Route::middleware('role:executive,manager')->group(function () {
             Route::post('/procurements/{procurement}/lots', [\App\Http\Controllers\RealEstate\ProcurementLotController::class, 'store'])

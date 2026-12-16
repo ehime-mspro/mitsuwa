@@ -53,6 +53,12 @@ class ProcurementLotsScreenTest extends RealEstateScreenTestCase
         $this->assertNotFalse($lot);
         $this->assertNotFalse($convert);
         $this->assertTrue($note < $lot && $lot < $convert, '選べない理由 → 区画一覧 → 分譲地に変える の順になっていない');
+
+        $form = strpos($html, 'id="lot-create-form"');
+        $table = strpos($html, '<table');
+        $this->assertNotFalse($form);
+        $this->assertNotFalse($table);
+        $this->assertTrue($form < $table, '区画の追加のフォームが表より後ろにある');
     }
 
     public function test_the_table_shows_ten_columns(): void

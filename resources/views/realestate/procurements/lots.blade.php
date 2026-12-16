@@ -100,144 +100,8 @@
             @endif
         </div>
 
-        <div class="border border-gray-200 rounded-md overflow-x-auto" style="margin-bottom: 16px;">
-            <table class="w-full border-collapse text-sm">
-                <thead>
-                    <tr>
-                        <th class="px-3 text-center {{ $thClass }}">号地</th>
-                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">面積</th>
-                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">坪数</th>
-                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">販売坪単価</th>
-                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">販売価格</th>
-                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">原価額</th>
-                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">粗利額</th>
-                        <th class="px-3 text-center {{ $thClass }}">ステータス</th>
-                        <th class="px-3 text-left {{ $thClass }}">紐づいているもの</th>
-                        <th x-show="showActions" @unless($actionsOpen) style="display: none;" @endunless class="px-3 text-center {{ $thClass }}">操作</th>
-                    </tr>
-                </thead>
-                @forelse($table['rows'] as $row)
-                @php
-                    $lot = $row['lot'];
-                    $editOld = $lotFormOld === (string) $lot->id;
-                    $editStatus = $editOld ? old('status') : $lot->status->value;
-                @endphp
-                <tbody id="lot-body-{{ $lot->id }}" x-data="{ editing: {{ $editOld ? 'true' : 'false' }} }">
-                    <tr id="lot-row-{{ $lot->id }}" class="hover:bg-gray-50 border-t border-gray-100 align-top">
-                        <td class="px-3 py-3 text-center font-semibold whitespace-nowrap">{{ $lot->lot_number }}号地</td>
-                        <td class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ number_format((float) $lot->area_sqm, 2) }} ㎡</td>
-                        <td class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ number_format($row['tsubo'], 2) }} 坪</td>
-                        <td class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ $row['perTsuboLabel'] ? $row['perTsuboLabel'] . '万円' : '—' }}</td>
-                        <td class="py-3 whitespace-nowrap font-semibold" style="text-align: right; padding-right: 16px;">{{ $lot->selling_price ? number_format($lot->selling_price) . '円' : '—' }}</td>
-                        <td data-cell="cost" class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ $money($row['cost']) }}</td>
-                        <td data-cell="profit" class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">
-                            @if($row['profit'] !== null)
-                                <span style="color: #059669; font-weight: 600;">{{ number_format($row['profit']) }}円</span>
-                            @else
-                                <span class="text-gray-400">—</span>
-                            @endif
-                        </td>
-                        <td class="px-3 py-3 text-center whitespace-nowrap"><span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold {{ $lot->status->badgeClass() }}">{{ $lot->status->label() }}</span></td>
-                        <td class="px-3 py-3 text-gray-900">
-                            @forelse($lotBlockers[$lot->id] ?? [] as $group)
-                                <div>
-                                    <span class="text-xs text-gray-500">{{ $group['label'] }}</span>
-                                    @foreach($group['items'] as $item)
-                                        <x-department-link :department="$item['department']" :href="$item['url']" class="text-emerald-700 hover:underline">{{ $item['name'] }}</x-department-link>@if(! $loop->last)、@endif
-                                    @endforeach
-                                </div>
-                            @empty
-                                <span class="text-gray-400">—</span>
-                            @endforelse
-                        </td>
-                        @if($canEditLot)
-                        <td id="lot-actions-{{ $lot->id }}" x-show="showActions" @unless($actionsOpen) style="display: none;" @endunless class="px-3 py-3 text-center whitespace-nowrap">
-                            <div class="flex items-center justify-center gap-2">
-                                <button type="button" x-on:click="editing = ! editing" :aria-expanded="editing ? 'true' : 'false'" aria-controls="lot-edit-row-{{ $lot->id }}"
-                                        class="px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded-md hover:bg-gray-50">編集</button>
-                                @if($canDeleteLot)
-                                <form id="lot-delete-form-{{ $lot->id }}" method="POST" action="{{ route('realestate.procurements.lots.destroy', [$procurement, $lot]) }}"
-                                      onsubmit="return confirm('区画を削除しますか？ 登録した面積・販売価格などが消えます。')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="px-3 py-1.5 border border-red-300 text-red-700 text-sm rounded-md hover:bg-red-50">削除</button>
-                                </form>
-                                @endif
-                            </div>
-                        </td>
-                        @endif
-                    </tr>
-                    @if($canEditLot)
-                    <tr id="lot-edit-row-{{ $lot->id }}" x-show="editing" @unless($editOld) x-cloak @endunless>
-                        <td colspan="10" class="px-3 py-3 bg-gray-50 border-t border-gray-200">
-                        @include('_partials._submit_once')
-                        <form id="lot-edit-form-{{ $lot->id }}" method="POST" action="{{ route('realestate.procurements.lots.update', [$procurement, $lot]) }}"
-                              x-data="submitOnce()" x-on:submit="onSubmit($event)" x-on:pageshow.window="onPageShow($event)">
-                            @csrf
-                            @method('PUT')
-                            <input type="hidden" name="lot_form" value="{{ $lot->id }}">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label for="lot-{{ $lot->id }}-lot-number" class="{{ $lotLabelClass }}">号地番号<span class="text-red-600 ml-0.5">*</span></label>
-                                    <input id="lot-{{ $lot->id }}-lot-number" type="number" name="lot_number" min="1" required
-                                           value="{{ $editOld ? old('lot_number') : $lot->lot_number }}" class="form-input w-full" style="{{ $lotInputStyle }}">
-                                </div>
-                                <div>
-                                    <label for="lot-{{ $lot->id }}-area-sqm" class="{{ $lotLabelClass }}">面積（㎡）<span class="text-red-600 ml-0.5">*</span></label>
-                                    <input id="lot-{{ $lot->id }}-area-sqm" type="number" name="area_sqm" step="0.01" min="0.01" required
-                                           value="{{ $editOld ? old('area_sqm') : $lot->area_sqm }}" class="form-input w-full" style="{{ $lotInputStyle }}">
-                                </div>
-                                <div>
-                                    <label for="lot-{{ $lot->id }}-selling-price" class="{{ $lotLabelClass }}">販売価格（円）</label>
-                                    <input id="lot-{{ $lot->id }}-selling-price" type="number" name="selling_price" min="0"
-                                           value="{{ $editOld ? old('selling_price') : $lot->selling_price }}" class="form-input w-full" style="{{ $lotInputStyle }}">
-                                </div>
-                                <div>
-                                    <label for="lot-{{ $lot->id }}-status" class="{{ $lotLabelClass }}">ステータス<span class="text-red-600 ml-0.5">*</span></label>
-                                    <select id="lot-{{ $lot->id }}-status" name="status" class="form-input w-full" style="{{ $lotInputStyle }}">
-                                        @foreach(\App\Enums\LotStatus::cases() as $s)
-                                            <option value="{{ $s->value }}" @selected($editStatus === $s->value)>{{ $s->label() }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                                <div class="sm:col-span-2">
-                                    <label for="lot-{{ $lot->id }}-notes" class="{{ $lotLabelClass }}">備考</label>
-                                    <input id="lot-{{ $lot->id }}-notes" type="text" name="notes" value="{{ $editOld ? old('notes') : $lot->notes }}" class="form-input w-full" style="{{ $lotInputStyle }}">
-                                </div>
-                            </div>
-                            <div class="mt-3">
-                                <button type="submit" :disabled="submitting" class="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-md hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">区画を更新する</button>
-                                <span role="status" x-text="submitting ? '更新しています…' : ''" style="display: inline-block; margin-left: 12px; font-size: 13px; color: #374151;"></span>
-                            </div>
-                        </form>
-                        </td>
-                    </tr>
-                    @endif
-                </tbody>
-                @empty
-                <tbody>
-                    <tr><td colspan="10" class="px-4 py-6 text-center text-sm text-gray-400">区画がありません。{{ $canEditLot ? '「＋ 区画追加」から追加してください。' : '' }}</td></tr>
-                </tbody>
-                @endforelse
-            </table>
-        </div>
-
-        @if($lots->isNotEmpty())
-        <div>
-            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px;">
-                @foreach($cards as [$label, $value, $color, $size])
-                <div style="{{ $cardStyle }}">
-                    <div style="font-size: 11px; color: #6b7280; margin-bottom: 4px;">{{ $label }}</div>
-                    <div style="font-size: {{ $size }}px; font-weight: 700; color: {{ $color }};">{{ $value }}</div>
-                </div>
-                @endforeach
-            </div>
-            <div style="margin-top: 8px; font-size: 11px; color: #9ca3af;">※ 原価按分: 区画が 1 つなら原価の全額、2 つ以上なら全区画の販売価格が入力済みのときに販売価格比率で按分します。</div>
-        </div>
-        @endif
-
         @if($canEditLot)
-        <div x-show="showAdd" @unless($addOpen) style="display: none;" @endunless class="mt-5 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
+        <div x-show="showAdd" @unless($addOpen) style="display: none;" @endunless class="mb-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg">
             @if($lots->isEmpty())
             <p class="text-sm text-gray-600 mb-3">この土地の区画を登録します。面積と販売価格は、土地面積と想定販売価格（土地）を入れてあります。</p>
             @else
@@ -304,11 +168,148 @@
             </form>
         </div>
         @endif
+
+        <div class="border border-gray-200 rounded-md overflow-x-auto" style="margin-bottom: 16px;">
+            <table class="w-full border-collapse text-sm">
+                <thead>
+                    <tr>
+                        <th class="px-3 text-center {{ $thClass }}">号地</th>
+                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">面積</th>
+                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">坪数</th>
+                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">販売坪単価</th>
+                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">販売価格</th>
+                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">原価額</th>
+                        <th class="{{ $thClass }}" style="text-align: right; padding-right: 25px;">粗利額</th>
+                        <th class="px-3 text-center {{ $thClass }}">ステータス</th>
+                        <th class="px-3 text-left {{ $thClass }}">紐づいているもの</th>
+                        @if($canEditLot)
+                        <th x-show="showActions" @unless($actionsOpen) style="display: none;" @endunless class="px-3 text-center {{ $thClass }}">操作</th>
+                        @endif
+                    </tr>
+                </thead>
+                @forelse($table['rows'] as $row)
+                @php
+                    $lot = $row['lot'];
+                    $editOld = $lotFormOld === (string) $lot->id;
+                    $editStatus = $editOld ? old('status') : $lot->status->value;
+                @endphp
+                <tbody id="lot-body-{{ $lot->id }}" x-data="{ editing: {{ $editOld ? 'true' : 'false' }} }">
+                    <tr id="lot-row-{{ $lot->id }}" class="hover:bg-gray-50 border-t border-gray-100 align-top">
+                        <td class="px-3 py-3 text-center font-semibold whitespace-nowrap">{{ $lot->lot_number }}号地</td>
+                        <td class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ number_format((float) $lot->area_sqm, 2) }} ㎡</td>
+                        <td class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ number_format($row['tsubo'], 2) }} 坪</td>
+                        <td class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ $row['perTsuboLabel'] ? $row['perTsuboLabel'] . '万円' : '—' }}</td>
+                        <td class="py-3 whitespace-nowrap font-semibold" style="text-align: right; padding-right: 16px;">{{ $lot->selling_price ? number_format($lot->selling_price) . '円' : '—' }}</td>
+                        <td data-cell="cost" class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">{{ $money($row['cost']) }}</td>
+                        <td data-cell="profit" class="py-3 whitespace-nowrap" style="text-align: right; padding-right: 16px;">
+                            @if($row['profit'] !== null)
+                                <span style="color: #059669; font-weight: 600;">{{ number_format($row['profit']) }}円</span>
+                            @else
+                                <span class="text-gray-400">—</span>
+                            @endif
+                        </td>
+                        <td class="px-3 py-3 text-center whitespace-nowrap"><span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold {{ $lot->status->badgeClass() }}">{{ $lot->status->label() }}</span></td>
+                        <td class="px-3 py-3 text-gray-900">
+                            @forelse($lotBlockers[$lot->id] ?? [] as $group)
+                                <div>
+                                    <span class="text-xs text-gray-500">{{ $group['label'] }}</span>
+                                    @foreach($group['items'] as $item)
+                                        <x-department-link :department="$item['department']" :href="$item['url']" class="text-emerald-700 hover:underline">{{ $item['name'] }}</x-department-link>@if(! $loop->last)、@endif
+                                    @endforeach
+                                </div>
+                            @empty
+                                <span class="text-gray-400">—</span>
+                            @endforelse
+                        </td>
+                        @if($canEditLot)
+                        <td id="lot-actions-{{ $lot->id }}" x-show="showActions" @unless($actionsOpen) style="display: none;" @endunless class="px-3 py-3 text-center whitespace-nowrap">
+                            <div class="flex items-center justify-center gap-2">
+                                <button type="button" x-on:click="editing = ! editing" :aria-expanded="editing ? 'true' : 'false'" aria-controls="lot-edit-row-{{ $lot->id }}"
+                                        class="px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded-md hover:bg-gray-50">編集</button>
+                                @if($canDeleteLot)
+                                <form id="lot-delete-form-{{ $lot->id }}" method="POST" action="{{ route('realestate.procurements.lots.destroy', [$procurement, $lot]) }}"
+                                      onsubmit="return confirm('区画を削除しますか？ 登録した面積・販売価格などが消えます。')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="px-3 py-1.5 border border-red-300 text-red-700 text-sm rounded-md hover:bg-red-50">削除</button>
+                                </form>
+                                @endif
+                            </div>
+                        </td>
+                        @endif
+                    </tr>
+                    @if($canEditLot)
+                    <tr id="lot-edit-row-{{ $lot->id }}" x-show="editing" @unless($editOld) x-cloak @endunless>
+                        <td colspan="{{ $canEditLot ? 10 : 9 }}" class="px-3 py-3 bg-gray-50 border-t border-gray-200">
+                        @include('_partials._submit_once')
+                        <form id="lot-edit-form-{{ $lot->id }}" method="POST" action="{{ route('realestate.procurements.lots.update', [$procurement, $lot]) }}"
+                              x-data="submitOnce()" x-on:submit="onSubmit($event)" x-on:pageshow.window="onPageShow($event)">
+                            @csrf
+                            @method('PUT')
+                            <input type="hidden" name="lot_form" value="{{ $lot->id }}">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label for="lot-{{ $lot->id }}-lot-number" class="{{ $lotLabelClass }}">号地番号<span class="text-red-600 ml-0.5">*</span></label>
+                                    <input id="lot-{{ $lot->id }}-lot-number" type="number" name="lot_number" min="1" required
+                                           value="{{ $editOld ? old('lot_number') : $lot->lot_number }}" class="form-input w-full" style="{{ $lotInputStyle }}">
+                                </div>
+                                <div>
+                                    <label for="lot-{{ $lot->id }}-area-sqm" class="{{ $lotLabelClass }}">面積（㎡）<span class="text-red-600 ml-0.5">*</span></label>
+                                    <input id="lot-{{ $lot->id }}-area-sqm" type="number" name="area_sqm" step="0.01" min="0.01" required
+                                           value="{{ $editOld ? old('area_sqm') : $lot->area_sqm }}" class="form-input w-full" style="{{ $lotInputStyle }}">
+                                </div>
+                                <div>
+                                    <label for="lot-{{ $lot->id }}-selling-price" class="{{ $lotLabelClass }}">販売価格（円）</label>
+                                    <input id="lot-{{ $lot->id }}-selling-price" type="number" name="selling_price" min="0"
+                                           value="{{ $editOld ? old('selling_price') : $lot->selling_price }}" class="form-input w-full" style="{{ $lotInputStyle }}">
+                                </div>
+                                <div>
+                                    <label for="lot-{{ $lot->id }}-status" class="{{ $lotLabelClass }}">ステータス<span class="text-red-600 ml-0.5">*</span></label>
+                                    <select id="lot-{{ $lot->id }}-status" name="status" class="form-input w-full" style="{{ $lotInputStyle }}">
+                                        @foreach(\App\Enums\LotStatus::cases() as $s)
+                                            <option value="{{ $s->value }}" @selected($editStatus === $s->value)>{{ $s->label() }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label for="lot-{{ $lot->id }}-notes" class="{{ $lotLabelClass }}">備考</label>
+                                    <input id="lot-{{ $lot->id }}-notes" type="text" name="notes" value="{{ $editOld ? old('notes') : $lot->notes }}" class="form-input w-full" style="{{ $lotInputStyle }}">
+                                </div>
+                            </div>
+                            <div class="mt-3">
+                                <button type="submit" :disabled="submitting" class="px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-md hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">区画を更新する</button>
+                                <span role="status" x-text="submitting ? '更新しています…' : ''" style="display: inline-block; margin-left: 12px; font-size: 13px; color: #374151;"></span>
+                            </div>
+                        </form>
+                        </td>
+                    </tr>
+                    @endif
+                </tbody>
+                @empty
+                <tbody>
+                    <tr><td colspan="10" class="px-4 py-6 text-center text-sm text-gray-400">区画がありません。{{ $canEditLot ? '「＋ 区画追加」から追加してください。' : '' }}</td></tr>
+                </tbody>
+                @endforelse
+            </table>
+        </div>
+
+        @if($lots->isNotEmpty())
+        <div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px;">
+                @foreach($cards as [$label, $value, $color, $size])
+                <div style="{{ $cardStyle }}">
+                    <div style="font-size: 11px; color: #6b7280; margin-bottom: 4px;">{{ $label }}</div>
+                    <div style="font-size: {{ $size }}px; font-weight: 700; color: {{ $color }};">{{ $value }}</div>
+                </div>
+                @endforeach
+            </div>
+            <div style="margin-top: 8px; font-size: 11px; color: #9ca3af;">※ 原価按分: 区画が 1 つなら原価の全額、2 つ以上なら全区画の販売価格が入力済みのときに販売価格比率で按分します。</div>
+        </div>
+        @endif
     </div>
 
     @if($canEditLot)
     <div class="bg-white border border-gray-200 rounded-lg p-5 mb-5">
-    <div >
         <h3 class="text-sm font-bold text-gray-900 mb-1">分譲地に変える</h3>
         <p class="text-sm text-gray-600 mb-3">この土地を分譲地にします。原価・区画・工程・添付は分譲地へ移り、元の仕入れ案件は消えます。</p>
         @if($conversionRefusal !== null)
@@ -327,7 +328,6 @@
                 <span role="status" x-text="submitting ? '変えています…' : ''" style="display: inline-block; margin-left: 12px; font-size: 13px; color: #374151;"></span>
             </form>
         @endif
-    </div>
     </div>
     @endif
 </div>
