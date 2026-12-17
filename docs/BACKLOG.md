@@ -9242,6 +9242,23 @@ Bug #159 の節の範囲外に残した 2 つのテストの穴（① と ③）
 - 見ていないもの: 保存・取込の確定・アップロード（本番のデータを変えるので送っていない。上限が 512M になったことは 4 で見た）・夜間バックアップと朝の催促（CLI で動くので、この変更とは関係しない）
 - 上の階の mitsuwa-t の `.htaccess`（`Action myphp-script /php83.cgi` ／ `AddHandler myphp-script .php .html`）とほかのサイトは触っていない
 
+**トップの URL（`/system/manage/`）を `index.php` へ送る（2026-12-17・利用者の決定「A」）**: モジュールモードにしたあと、`index.php` を付けない URL（`/system/manage/login` など）は開けるようになったが、トップの `/system/manage/` だけは 405 だった（ルートのキャッシュの末尾のスラッシュの扱いで、サブフォルダのトップがどのルートにも当たらない。`index.php` を付けた `/system/manage/index.php` は開ける）。内部の書き換えでは直らない（REQUEST_URI が変わらない）ので、`.htaccess` の `RewriteBase` の後ろ・フロントコントローラの規則の前に 1 行（とコメント）を足した:
+
+```
+RewriteRule ^$ index.php [R=302,L]
+```
+
+| 段 | 見たこと | 結果 |
+|---|---|---|
+| 1 控え | `~/htaccess-backup/manage.htaccess.20261217-module`（足す前のモジュールモードの版） | md5 `02d26020…` が足す前と一致 |
+| 2 足した | 差分は 3 行（コメント・規則・空行）だけ | 新しい md5 `8c403045…` |
+| 3 外から（ログインしない・送らない） | `/system/manage/` | 302 で `/system/manage/index.php` へ → ログイン画面 200（直す前は 405）。`?x=1` もクエリを付けたまま送る |
+| | `/system/manage`・`/index.php`・`/login`・`/index.php/login`・`/dashboard`・`/build/manifest.json` | 足す前と同じ（301・302・200・200・302・200） |
+| 4 ログインした Chrome | `/system/manage/` | 経営ダッシュボード（`/index.php/dashboard/executive`）に着く・Alpine が起動・横のはみ出し 0 |
+| 5 記録 | `laravel.log` | Nov 18 01:45（3333 行）のまま |
+
+- 戻すとき: `cp -p ~/htaccess-backup/manage.htaccess.20261217-module ~/www/mitsuwa-t/system/manage/.htaccess`（md5 が `02d26020…` に戻る）
+
 ## バックログ完了状況
 
 優先度 1〜5 のすべてのバックログ項目が本番稼働中。周辺ビル調査は第1段（2026-08-17）・
