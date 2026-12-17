@@ -9225,6 +9225,23 @@ Bug #159 の節の範囲外に残した 2 つのテストの穴（① と ③）
 
 ⚠ `origin/13.x` への push は反映のときはしていない（origin/13.x = `0bde1a23`）。→ 2026-12-16 に push 済み（`0bde1a23..af5ad3de`）。
 
+## ✅ 本番の manage を PHP 8.3 のモジュールモードで動かす（2026-12-17）
+
+利用者がさくらのサーバーの PHP を 8.3 に上げた（2026-12-17）。manage は開発を始めたときに、ディレクトリの `.htaccess` で PHP 8 の CGI（`~/www/mitsuwa-t/php83.cgi`）を通す設定にしてあった。利用者の決定（「今後のことを考えてもモジュールモードでの運用が理想」）で、本番の manage の `.htaccess` の末尾の 2 行を `RemoveHandler .php` に替えた。**アプリのコード・DB・deploy.sh は変えていない**（deploy.sh は `.htaccess` を送らないので、この変更は本番だけにあり、デプロイで消えない）。
+
+| 段 | 見たこと | 結果 |
+|---|---|---|
+| 1 先に一時フォルダで試した | manage の下に一時フォルダを作り、同じ `RemoveHandler .php` で PHP の情報を出した（2 回・どちらも消した） | モジュール（apache2handler）・PATH_INFO と HTTPS は CGI と同じ・アップロード／POST の上限は CGI の 5M／8M から 512M／512M に |
+| 2 控え | `~/htaccess-backup/manage.htaccess.20261217-cgi`（公開フォルダの外・フォルダは 700） | 控えの md5 が今の `.htaccess`（`1cc90fd0…`）と一致 |
+| 3 書き換え | 21〜22 行目（`Action php83-script /php83.cgi` ／ `AddHandler php83-script .php`）を `RemoveHandler .php` に | 差分はこの 2 行だけ・新しい md5 `02d26020…` |
+| 4 確かめ | 書き換えた `.htaccess` を受け継ぐ一時フォルダで PHP の情報を出した（すぐ消した） | apache2handler・512M／512M・opcache が効いている |
+| 5 画面 | ログイン画面と、ログインした Chrome で主な 35 画面（ダッシュボード 2・不動産・住宅事業・賃貸マンション・ZEAL・DAD・テナント・周辺ビル・決裁・取込 5 画面・利用者の管理・パスワード変更）を GET・JSON の API を 1 本 | どれも 200・転送なし・エラーの文字なし・区画管理と建売一覧で Alpine が起動し `main` の横のはみ出し 0・コンソールのエラー 0・API は 200 の JSON |
+| 6 記録 | `laravel.log` | Nov 18 01:45（3333 行）のまま＝書き換えのあとのエラー 0 件 |
+
+- 戻すとき: `cp -p ~/htaccess-backup/manage.htaccess.20261217-cgi ~/www/mitsuwa-t/system/manage/.htaccess`（md5 が `1cc90fd0…` に戻る）
+- 見ていないもの: 保存・取込の確定・アップロード（本番のデータを変えるので送っていない。上限が 512M になったことは 4 で見た）・夜間バックアップと朝の催促（CLI で動くので、この変更とは関係しない）
+- 上の階の mitsuwa-t の `.htaccess`（`Action myphp-script /php83.cgi` ／ `AddHandler myphp-script .php .html`）とほかのサイトは触っていない
+
 ## バックログ完了状況
 
 優先度 1〜5 のすべてのバックログ項目が本番稼働中。周辺ビル調査は第1段（2026-08-17）・
