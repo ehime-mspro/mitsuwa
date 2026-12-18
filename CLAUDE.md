@@ -7,7 +7,7 @@ Laravel 12 / PHP 8.5.4 (local) + 8.3 (prod) / MySQL 8 / Blade + Alpine.js 3 + Ta
 ## Quick context
 
 - 作業は git worktree（`.claude/worktrees/<name>`）で行う
-- 詳細仕様 / 過去バグ / モジュール一覧は @docs/* を参照すること
+- 詳細仕様 / 過去バグ / モジュール一覧は docs/* を参照すること（必要な所だけ grep で探して読む。`@` を付けるとファイル全体が毎回の会話に読み込まれて文脈が埋まるので、文書の名前に `@` は付けない）
 
 ## 🚨 Top traps — 過去にやらかしたもの
 
@@ -19,7 +19,7 @@ Laravel 12 / PHP 8.5.4 (local) + 8.3 (prod) / MySQL 8 / Blade + Alpine.js 3 + Ta
 | 4 | `x-data="() => ({})"` のアロー関数（`>` が HTML 終了タグとして解釈）| `x-data="myFunc()"` + 別 `<script>` で `function myFunc() { ... }` 定義 |
 | 5 | 同一要素で `style=` + `:style=` 併用（Alpine が静的 style を上書き）| 全部 `:style="..."` に merge |
 | 6 | `@keydown.enter="save()"` を日本語入力フィールドに置く（IME 変換確定 Enter で誤発火→未確定のまま保存）| `@keydown.enter="$event.isComposing \|\| save()"` |
-| 7 | 「効かないクラス一覧」を信じて、コンパイル済みのクラスをわざわざ inline style に書き換える | **Tailwind クラスは普通に書いてよい**（`./deploy.sh` が `npm run build` するので本番は必ず最新。2026-07-15 に組み込み）。**ローカルで見た目を確認する時だけ手で `npm run build`**。旧一覧は 12/12 が誤りだった（`docs/*.md` も走査対象で、一覧に書いた事自体がそのクラスを実在させていた → 2026-07-15 に `@source not "../../docs"` で除外し解消）。測るなら main repo で `grep -oE "\.my-class[,{:>~+ ]" public/build/assets/app-*.css`（`:` `.` `[` を含むなら `grep -oF '.gap-1\.5'`）。⚠ 走査対象は `resources/` だけでない——`app/Enums/UnitStatus.php` は Tailwind クラス文字列を返すので `app/` も必要。詳細は @docs/RULES.md「Vite Build」+「Tailwind 監査の落とし穴」。Bug #19 |
+| 7 | 「効かないクラス一覧」を信じて、コンパイル済みのクラスをわざわざ inline style に書き換える | **Tailwind クラスは普通に書いてよい**（`./deploy.sh` が `npm run build` するので本番は必ず最新。2026-07-15 に組み込み）。**ローカルで見た目を確認する時だけ手で `npm run build`**。旧一覧は 12/12 が誤りだった（`docs/*.md` も走査対象で、一覧に書いた事自体がそのクラスを実在させていた → 2026-07-15 に `@source not "../../docs"` で除外し解消）。測るなら main repo で `grep -oE "\.my-class[,{:>~+ ]" public/build/assets/app-*.css`（`:` `.` `[` を含むなら `grep -oF '.gap-1\.5'`）。⚠ 走査対象は `resources/` だけでない——`app/Enums/UnitStatus.php` は Tailwind クラス文字列を返すので `app/` も必要。詳細は docs/RULES.md「Vite Build」+「Tailwind 監査の落とし穴」。Bug #19 |
 | 8 | Object.assign 引数順序を逆転（factory がリテラルの getter を評価して static 値に焼き付け、Alpine reactivity 死亡）| 必ず `return Object.assign({...existing with getters...}, factoryResult);` の順。getter は target 側に置く |
 | 9 | JSON API を **GET** で叩く `fetch` に `X-Requested-With` を付け忘れる（セッションの直前 URL がその API で上書きされ、バリデーションエラー時の `back()` が生の JSON ページへ飛んで**入力が全消失**）| `headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }` を必ず付ける（`Accept` だけでは効かない）。⚠ **GET だけが対象**（`storeCurrentUrl()` は GET しか記録しない）。⚠ **「何も入力せず送信」では再現しない** — Ajax を一度叩いてからエラーを出すこと。走査テスト `AjaxFetchSessionGuardTest` が自動で拾う（2026-08-03 に `/api/realestate/` 限定から**自社 API 全体**へ拡張）。Bug #35 |
 | 10 | `__()` を通る機能を足したのに `lang/ja/<group>.php` を作らない（`APP_LOCALE=ja` かつ fallback も ja なので **en にも落ちず生の翻訳キーが画面に出る**）| 対応する `lang/ja/*.php` を必ず追加する。⚠ **`$request->validate()` のようにフレームワーク内部から `__()` が呼ばれる経路は `grep -rn "__('"` に出ない** — 実際にエラーを出して画面で見る。⚠ **`phpunit.xml` の `APP_LOCALE=ja` / `APP_FALLBACK_LOCALE=ja` を消さない**（消すとテストが locale=en で走り、この種の欠陥を原理的に検出できなくなる）。Bug #36 |
@@ -35,7 +35,7 @@ Laravel 12 / PHP 8.5.4 (local) + 8.3 (prod) / MySQL 8 / Blade + Alpine.js 3 + Ta
 | 20 | 「前月」「来月」「過去 N か月」を**今日から直接**足し引きする（`JapanTime::today()->subMonth()`。Carbon は移った先の月にその日が無いと翌月へ溢れ、3/31 の 1 か月前が 3/3 になる。**月の 29〜31 日にだけ**起き、月の途中の画面もテストも正しい）| **月初へ寄せてから**: `JapanTime::today()->startOfMonth()->subMonth()`（逆順の `subMonth()->startOfMonth()` は直らない）。並べるなら起点をループの外で 1 回作り `->copy()->subMonths($i)`。ビューへ渡す `$now` からは必ず `copy()` が先。回帰テストの「今日」は **2026-03-31**（前月・来月とも溢れる日）に固定し、その日が溢れる日であることをテスト自身が確かめる（3/15 では前月・来月とも、8/31 では前月側が、修正を戻しても緑。`MonthEndOverflowTest::assertTodayOverflows()`）。⚠ PHP（Carbon）の足し引きを新しく足したときに止める走査テストは無い。⚠ JS の `setMonth(getMonth() - 1)` も同じ形に溢れる — 日付ピッカーの「1ヶ月前」は、前月に同じ日が無ければ前月の末日で止める（`new Date(年, 月, 0).getDate()` と `Math.min`。月は JS の 0 始まり＝`getMonth()` の値）。JS はビューの `.setMonth(` を 0 件に保つラチェットがある（`DatePickerMonthAgoTest`）。Bug #62 |
 | 21 | 利用者が付けたファイル名をそのまま `Storage` の `download()` / `response()` や `response()->download()` / `streamDownload()` に渡す（Laravel が作る古いブラウザ用の代わりの名前は `Str::ascii()` 頼みで、仮名・漢字・絵文字・全角の英数字を消す。「見積書」「😀」のような**拡張子の無い日本語だけの名前**で空になり、**開くのもダウンロードも 500**。保存は `mimes` が中身しか見ないので通る＝保存したあとは誰も開けない。基幹の添付と決裁の添付で別々に 2 回作った）| 添付の配信は **`App\Support\AttachmentDelivery::make()` を通す**（`Content-Disposition` を `HeaderUtils::makeDisposition()` で組んで渡し、代わりの名前を作れなければ「attachment.保存先の拡張子」。今まで開けていた名前の見出しは変えない）。新しく配信を書くときも同じ形にする。⚠ **テストで `UploadedFile::fake()` を使うと逆の結論になる** — 偽のファイルは MIME を**名前**から決めるので、拡張子の無い名前は `mimes` に 422 で断られる。本物の `UploadedFile` に本物の中身を渡す。Bug #68 |
 
-全 159 件の詳細バグカタログ + 各種パターン: @docs/RULES.md
+全 159 件の詳細バグカタログ + 各種パターン: docs/RULES.md
 
 ## 🔌 利用可能なプラグイン
 
@@ -49,7 +49,7 @@ Laravel 12 / PHP 8.5.4 (local) + 8.3 (prod) / MySQL 8 / Blade + Alpine.js 3 + Ta
 | **playwright** | デプロイ後の動作確認 / E2E | 本番 URL に対する Playwright 検証 |
 | **code-review** | PR 提出前のセルフレビュー | `/review` で過去バグ + project conventions チェック |
 | **feature-dev** | 大型機能の architect / explore / review | 軽微修正には重い。3+ ファイルにまたがる新機能や横断調査で使う |
-| **frontend-design** | UI を新規作成する時 | **Tailwind は普通に使ってよい**（2026-07-15 に凍結解消＋`deploy.sh` へビルド組み込み済み。任意値 `min-w-[140px]` も可）。ローカルで確認する時だけ手で `npm run build`。⚠ かつての「効かないクラス一覧」は誤りだったので信じない。手順は @docs/RULES.md「Vite Build」、Bug #19 |
+| **frontend-design** | UI を新規作成する時 | **Tailwind は普通に使ってよい**（2026-07-15 に凍結解消＋`deploy.sh` へビルド組み込み済み。任意値 `min-w-[140px]` も可）。ローカルで確認する時だけ手で `npm run build`。⚠ かつての「効かないクラス一覧」は誤りだったので信じない。手順は docs/RULES.md「Vite Build」、Bug #19 |
 
 ## ⚙️ Workflow
 
@@ -108,7 +108,7 @@ APP_KEY="base64:$(openssl rand -base64 32)" /opt/homebrew/opt/php@8.3/bin/php -d
 
 ### 定期実行とバックアップ（本番）
 - 定期実行: さくらの CRON（5 分おき・1 件）が `schedule:run` を起動（予定は `routes/console.php`、時刻は `config/app.php` の `schedule_timezone`=Asia/Tokyo）。キューは database で、`queue:work --stop-when-empty` を `schedule:run` の起動ごと（＝5 分おき）に回す（常駐禁止のため）。予定は「その分に一致したら実行」なので、決まった時刻の仕事は `0-4 3 * * *` のように 5 分の幅を持たせる（CRON の起動のずれで無言で飛ばないように）
-- 夜間バックアップ: `ops:backup`（3:00〜3:04 の回・キュー処理より先・メンテナンス中も実行。画面の出力は `storage/logs/backup-command.log`）→ DB 全体と `storage/app/{public,private}` を AES-256-GCM で暗号化してさくらのオブジェクトストレージへ（添付は `files/<キー識別子>/` に差分だけ送る）。自分で扱った失敗は終了コード 3（`BackupCommand::HANDLED_FAILURE`）で自分で通知し、それ以外の 0 でない終了は `routes/console.php` の onFailure が、終了コードが得られない停止（kill などのシグナル）は同じファイルの ScheduledTaskFailed の listener が通知する（本番 FreeBSD の sh は予定のコマンドを sh を挟まずに直接実行するため、kill されると終了コードではなく ProcessSignaledException になり onFailure まで進まない。手元の macOS の sh＝bash では 137 になるので、テストは `exec` を付けて再現する）。本番に sodium は無い。記録の時刻は UTC。本番の `LOG_LEVEL` は `error`（2026-09-14 ユーザー判断）なので、完了（info）と注意（warning）は laravel.log に残らず `backup-command.log` にだけ出る。成否はこれと失敗メールで見る（`scheduler.log` の DONE は失敗でも出るので使わない）。手順は @docs/運用_バックアップとメール.md
+- 夜間バックアップ: `ops:backup`（3:00〜3:04 の回・キュー処理より先・メンテナンス中も実行。画面の出力は `storage/logs/backup-command.log`）→ DB 全体と `storage/app/{public,private}` を AES-256-GCM で暗号化してさくらのオブジェクトストレージへ（添付は `files/<キー識別子>/` に差分だけ送る）。自分で扱った失敗は終了コード 3（`BackupCommand::HANDLED_FAILURE`）で自分で通知し、それ以外の 0 でない終了は `routes/console.php` の onFailure が、終了コードが得られない停止（kill などのシグナル）は同じファイルの ScheduledTaskFailed の listener が通知する（本番 FreeBSD の sh は予定のコマンドを sh を挟まずに直接実行するため、kill されると終了コードではなく ProcessSignaledException になり onFailure まで進まない。手元の macOS の sh＝bash では 137 になるので、テストは `exec` を付けて再現する）。本番に sodium は無い。記録の時刻は UTC。本番の `LOG_LEVEL` は `error`（2026-09-14 ユーザー判断）なので、完了（info）と注意（warning）は laravel.log に残らず `backup-command.log` にだけ出る。成否はこれと失敗メールで見る（`scheduler.log` の DONE は失敗でも出るので使わない）。手順は docs/運用_バックアップとメール.md
 - ⚠ `storage/app/{public,private}` のファイルは**上書き保存しない**（新しい内容は新しい名前で保存する）。バックアップは「同じパス・同じ大きさなら送り直さない」判定のため、上書きすると変更がバックアップに入らない
 - ⚠ コマンドの画面に「このコマンドを打ってください」と案内するときは、`php artisan …` と書かずに `PHP_BINARY` で組み立てる（`app/Console/Commands/Concerns/SuggestsArtisanCommands.php`）。さくらで `php` とだけ打つと既定の PHP 7.4 が動き、英語のエラーで止まる
 
@@ -158,8 +158,8 @@ APP_KEY="base64:$(openssl rand -base64 32)" /opt/homebrew/opt/php@8.3/bin/php -d
 - 決裁の PDF の同梱のフォント（`resources/fonts/ipaex`）は `.gitattributes` の `-text` で配布元のまま保存する。ライセンスの文書を消さない
 - 決裁台帳（⑤）と Excel は `App\Support\Approval\Ledger` の 1 か所で問い合わせる（見られる範囲は `RequestVisibility`）。中身は申請者本人以外には最後に提出した控えで出し・当てる（`LedgerRow`・`Ledger::whereContent()`）。並びは日本の暦の日で比べるので SQL で並べない（`Ledger::sortedKeys()`）。Excel の文字の欄は `setCellValueExplicit(…, TYPE_STRING)` で入れる（式にしない）。出力の記録（添付・PDF・Excel）は `DownloadLogger` だけが書く
 - 決裁の金額の明細表は申請の JSON の 1 列（`amount_table`）。形と計算は `App\Support\Approval\AmountTable` の 1 か所（画面の JS も同じ式。粗利率は整数で計算する）。申請者以外に見せる中身は最後に提出した控え（`ApprovalRequest::submittedRevision()`）から読む。MySQL は JSON のキーを並べ替えて返すので、並びに意味のあるもの（行）は配列にし、テストで JSON の列を丸ごと比べるときは `assertSameIgnoringKeyOrder()`
-- 決裁の過去の紙の決裁は専用の表（`approval_paper_records`）。申請の表を読むホーム・自分の申請・⑩・お知らせ・催促には出さない（台帳・Excel・関連する決裁No・紙の決裁の詳細だけが読む）。見られる範囲は `RequestVisibility::constrainPaper()`、台帳で紙が当たる条件は `LedgerFilter::includesPapers()` の 1 か所。**本物の紙の台帳（実在の人の名字と案件）はリポジトリに入れない**。使い始める直前に利用者が行う取り込みの手順は @docs/運用_過去の決裁の取り込み.md（⑪ の画面の文言や断りを変えたら、ここも直す）
-- 決裁を使い始めたか・試す期間か・この人に申請を回す画面を見せるかは **`App\Support\Approval\LaunchState` から読む**（`ApprovalSetting::isLaunched()`・`launchedForMenu()`・`launched_at` を読み書きするのは `ApprovalSetting` と `LaunchState` だけ。`LaunchStateScanTest` が `app/` と `resources/views/` をコメントまで走査して止める）。試しの印（帯・メールの件名の【試し】・PDF の「試し」・Excel の「試し_」）と提出の確かめ（`TrialCoverage`）は**試す期間だけ**で効かせる（準備中と使い始めたあとは今と同じ。準備中に効かせると、使い始める前に Workflow で提出している今のテストが赤になる）。`approval_number_sequences.next_without_trials`（試しの採番だけを除いた次の番号。段階6b の片付けが使う）は **`ApprovalNumber` だけが動かす**（`setNext()`・`advancePast()` で動き、`issue()` では動かさない）。受け入れ確認の手順は @docs/運用_受け入れ確認の手引き.md（⑬ の画面の文言や断りを変えたら、ここも直す）
+- 決裁の過去の紙の決裁は専用の表（`approval_paper_records`）。申請の表を読むホーム・自分の申請・⑩・お知らせ・催促には出さない（台帳・Excel・関連する決裁No・紙の決裁の詳細だけが読む）。見られる範囲は `RequestVisibility::constrainPaper()`、台帳で紙が当たる条件は `LedgerFilter::includesPapers()` の 1 か所。**本物の紙の台帳（実在の人の名字と案件）はリポジトリに入れない**。使い始める直前に利用者が行う取り込みの手順は docs/運用_過去の決裁の取り込み.md（⑪ の画面の文言や断りを変えたら、ここも直す）
+- 決裁を使い始めたか・試す期間か・この人に申請を回す画面を見せるかは **`App\Support\Approval\LaunchState` から読む**（`ApprovalSetting::isLaunched()`・`launchedForMenu()`・`launched_at` を読み書きするのは `ApprovalSetting` と `LaunchState` だけ。`LaunchStateScanTest` が `app/` と `resources/views/` をコメントまで走査して止める）。試しの印（帯・メールの件名の【試し】・PDF の「試し」・Excel の「試し_」）と提出の確かめ（`TrialCoverage`）は**試す期間だけ**で効かせる（準備中と使い始めたあとは今と同じ。準備中に効かせると、使い始める前に Workflow で提出している今のテストが赤になる）。`approval_number_sequences.next_without_trials`（試しの採番だけを除いた次の番号。段階6b の片付けが使う）は **`ApprovalNumber` だけが動かす**（`setNext()`・`advancePast()` で動き、`issue()` では動かさない）。受け入れ確認の手順は docs/運用_受け入れ確認の手引き.md（⑬ の画面の文言や断りを変えたら、ここも直す）
 - `re_projects` のカラムは `project_name`（`name` ではない）
 - 既定都道府県: 愛媛県
 - 外部 CDN: `cdn.jsdelivr.net` のみ許可（`cdnjs.cloudflare.com` は本番でブロック）
@@ -183,10 +183,10 @@ APP_KEY="base64:$(openssl rand -base64 32)" /opt/homebrew/opt/php@8.3/bin/php -d
 | 添付ファイル | ポリモーフィック | `AttachmentController`（TYPE_MAP と routes/web.php の `where` 正規表現を同期。Bug #20）|
 | 決裁申請 段階1〜6a | `/approvals/*` | `Approval\*Controller`（門番 3 本・CSV 一括登録・ログイン案内・申請の回覧と進行中の申請の管理・決裁台帳と Excel（⑤。問い合わせは `Ledger` だけ・出力の記録は `DownloadLogger` だけ）・申請の種類ごとの作り込み（明細表の形と計算は `AmountTable` だけ）・過去の紙の決裁の取り込み（⑪。紙は専用の表 `approval_paper_records`）・お知らせ〈ベル・⑥〉と通知メール・毎朝の催促〈`approvals:remind`〉と催促の設定〈⑫〉・使い始め（⑬。試す人と試す期間。判定は `LaunchState` だけ）。状態を変えるのは `App\Support\Approval\Workflow` だけ・知らせを出すのは `App\Support\Approval\Notifier` だけ）|
 
-詳細構成: @docs/ARCHITECTURE.md / 実装履歴・優先度: @docs/BACKLOG.md
+詳細構成: docs/ARCHITECTURE.md / 実装履歴・優先度: docs/BACKLOG.md
 
 ## 📚 Detailed docs
 
-- @docs/ARCHITECTURE.md — ディレクトリ構成、モデル一覧、認可マトリクス
-- @docs/RULES.md — Bug #1–159 + Tailwind 不可クラス/監査の落とし穴 + Excel/SheetJS + 全角→半角自動変換 + 郵便番号 API
-- @docs/BACKLOG.md — 完了済み機能の優先度別一覧（優先度 1〜5 全て本番稼働中）
+- docs/ARCHITECTURE.md — ディレクトリ構成、モデル一覧、認可マトリクス
+- docs/RULES.md — Bug #1–159 + Tailwind 不可クラス/監査の落とし穴 + Excel/SheetJS + 全角→半角自動変換 + 郵便番号 API
+- docs/BACKLOG.md — 完了済み機能の優先度別一覧（優先度 1〜5 全て本番稼働中）
