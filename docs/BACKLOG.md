@@ -6091,6 +6091,7 @@ ssh での本番の読み取り（md5・コンパイル済みビューの lint�
 - アプリで変わるのは、使われていないビューを 1 本消すことだけ。`./deploy.sh` の rsync は本番のファイルを消さない（`--delete` は `public/build/` だけ）ので、
   反映しても本番の `components/app-layout.blade.php` は残る（どこからも呼ばれない。`view:cache` が 1 本余計にコンパイルするだけで害は無い）
 - 本番から消すなら、ssh の承認のうえで「md5 が `ab1734c7` の版と一致するときだけ消す」（前例: 2026-10-26 の `PageNumbers.php`）
+  → 2026-12-18 に本番から外した（末尾の「本番に残っていた components/app-layout を片付ける」の節）
 
 ### 範囲外（気づいたが直していない）
 
@@ -9345,6 +9346,21 @@ RewriteRule ^$ index.php [R=302,L]
 
 ⚠ `origin/13.x` への push は反映のときはしていない（origin/13.x = `894ce57c`）。
 
+## ✅ 本番に残っていた components/app-layout を片付ける（2026-12-18）
+
+`bf7887ce`（2026-11-18）で手元から消した `resources/views/components/app-layout.blade.php` が、`./deploy.sh` の rsync が本番のファイルを消さないため本番の APP_PATH に残っていた（上の「鍵の差し替えの部品を読まない HTML の画面」の節）。利用者の指示（「app-layout の残骸を本番から消す」）で、消さずに控えの場所へ移した。
+
+| 段 | 見たこと | 結果 |
+|---|---|---|
+| 1 手元 | 版・参照 | 消す前の版（`c4659295` 〜 `bf7887ce^`・`ab1734c7` の版と同じ）の md5 は `a384b28c…`。`resources`・`app`・`routes`・`config` に参照 0 |
+| 2 本番の読み取り（読むだけ） | md5・参照・置き場所・ビュー・記録 | md5 `a384b28c…` で一致（May 1 の版・3663 バイト）／ 本番のコードにも参照 0 ／ WEB_PATH 側には無い ／ コンパイル済みビュー 332 本 ／ `laravel.log` は Nov 18 01:45（3333 行） |
+| 3 移す | md5 が一致するときだけ `mv`（一致しなければ何もせず止まる手順） | `~/apps/manage/resources/views/components/app-layout.blade.php` → **`~/manage-removed-20261218/app-layout.blade.php`**（移した先でも md5 一致）。components のフォルダは手元と同じ 13 個 |
+| 4 移したあと | 外からの確かめ・記録 | ログインの画面（`/system/manage/index.php/login`）が 200 ／ `laravel.log` は Nov 18 01:45（3333 行）のまま |
+
+- コンパイル済みビューは 332 本のまま（この部品から作った 1 本が残る。どこからも読まれない）。次の `./deploy.sh` の `view:cache` が先に `view:clear` するので、そのときに手元と同じ 331 本になる見込み
+- 戻すときは控えを元の場所へ `mv` するだけ。不要になったら `~/manage-removed-20261218/` ごと消してよい
+- ⚠ ログインした画面の確認はしていない（どこからも読まれないファイルなので）
+
 ## バックログ完了状況
 
 優先度 1〜5 のすべてのバックログ項目が本番稼働中。周辺ビル調査は第1段（2026-08-17）・
@@ -9590,6 +9606,8 @@ lint（INVALID 0）と、ログイン済みの実 Chrome での目視まで確�
 **土地の区画管理の画面（2026-12-09〜16・土地の区画管理 その2）は 2026-12-16 に本番反映済み**（上の節。`13.x` = `a8a53a1b`〈反映のときは push していない〉・本番のアプリの 10 本と読み込みの表 2 本が手元と md5 で一致・本番のビュー 333 本の lint〈INVALID 0〉・ルート 502 本・`laravel.log` は Nov 18 01:45 のまま・本番に残った古い `_lot_section.blade.php` は同じ日に md5 を確かめて消した・ログインした画面で #9 の区画管理の画面と詳細を見るだけで確かめた。仕入れ案件（土地）の区画の登録・編集・削除と「分譲地に変える」を新しい区画管理の画面〈`realestate.procurements.lots`・全員が開ける・ルート 1 本〉へ移し、区画ごとの原価額・粗利額と 6 つの合計を分譲地と同じ見え方で出す。詳細には要約の「区画管理」のカードだけを残す。新しいクラス `App\Support\ProcurementLotTable`。全件 6388 本・変異 22 行〈穴 0・等価 0〉・ビュー 331 本の lint〈INVALID 0〉・実ブラウザ 7 項目・最後の点検〈直してからマージ → Important 1 と Minor 4 を直した〉。DB 変更なし・新しいクラスが 1 つ＝main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh` で出した）。
 
 **既存の部品の既知の弱点を直す 5 回目（2026-12-18）は 2026-12-18 に本番反映済み**（上の節。`composer audit` の 45 件〈13 部品〉を、今の大きな版の中の更新で 0 件にした。15 部品が上がり、変わったのは `composer.lock` だけ。差分を読み、このアプリの動きが変わる所は無かった〈入力チェックの文の置き換えの守り・引数 2 つのクエリの「=」など〉。全件 6388 本・ビュー 331 本の lint〈INVALID 0〉・新旧の部品で作った `route:cache` は同じ。枝 `deps-audit-1218`。`13.x` = `81c8dfd9`〈反映のときは push していない〉・main repo で `composer install --no-dev`・`composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`。本番の `composer.lock`・`installed.json`・`autoload_static.php` が手元と md5 で一致・本番のビュー 332 本の lint〈INVALID 0〉・本番の PHP で新しい版が起動した・`laravel.log` は Nov 18 01:45 のまま）。
+
+**本番に残っていた components/app-layout の片付け（2026-12-18）は本番で実施済み**（上の節。md5 が消す前の版〈`a384b28c…`〉と一致したので `~/manage-removed-20261218/` へ移した。コードの変更は無し。ログインの画面 200・`laravel.log` は Nov 18 01:45 のまま。コンパイル済みビューは次の deploy で 331 本になる見込み）。
 
 その他の新規要件は別途追記する。
 
