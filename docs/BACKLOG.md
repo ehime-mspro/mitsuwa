@@ -9272,6 +9272,64 @@ RewriteRule ^$ index.php [R=302,L]
 
 - 見ていないもの: 画面（ログと件数だけを読んだ）
 
+## 🚧 既存の部品の既知の弱点を直す 5 回目（今の大きな版の中で更新）— 本番未反映
+
+前回（2026-12-04・上の「既存の部品の既知の弱点を直す 4 回目」の節）のあと、`composer audit --locked` が **45 件（13 部品）**を出した（2026-12-18。重いもの 8 件）。
+利用者の指示（2026-12-18「候補 2 で進めて」）で、前回と同じ形で直した。作業場所 `.claude/worktrees/deps-audit-1218`・枝 `deps-audit-1218`（13.x = `894ce57c` から）。
+**`composer.json`・`app/`・`resources/`・`routes/`・DB の変更は無し**（変わったのは `composer.lock` だけ）。
+
+| 部品 | 前 | 後 | 知らせ |
+|---|---|---|---|
+| `guzzlehttp/guzzle` | 7.16.3 | 7.19.1 | 4 件（重い 1: CLI のアプリサーバーで要求の Proxy 見出しをプロキシとして使う・中 1・低い 2） |
+| `guzzlehttp/promises`・`guzzlehttp/psr7` | 2.6.0・2.13.4 | 2.6.2・2.13.8 | 知らせなし（guzzle 7.19.1 が promises ^2.6.2 を要るので一緒に上げた） |
+| `laravel/framework` | v12.75.0 | v12.77.0 | 中 6 件（引数 2 つの `whereRelation`・`wherePivot`・`whereNot` などへの演算子の差し込み・`X-Forwarded-Prefix` 2 件・入力チェックの文の置き換えでメモリを使い切る・Vite のタグの属性・`enforceSameOrigin` のバックスラッシュ） |
+| `symfony/http-foundation` | v7.4.25 | v7.4.27 | 8 件（重い 3: 署名つき URL の引数の名前・PostgreSQL のセッションの TLS・multipart の FileBag） |
+| `symfony/http-kernel` | v7.4.25 | v7.4.27 | 6 件（重い 1: HttpCache の ESI） |
+| `symfony/mime` | v7.4.24 | v7.4.27 | 5 件（重い 3: 空白・壊れた UTF-8・表示名で時間やメモリを使い切る） |
+| `symfony/mailer` | v7.4.24 | v7.4.27 | 2 件（中 1: 素の LF が SMTP のコマンドになる・低い 1） |
+| `symfony/routing` | v7.4.24 | v7.4.27 | 3 件 |
+| `symfony/error-handler` | v7.4.22 | v7.4.27 | 1 件 |
+| `nesbot/carbon` | 3.15.1 | 3.16.0 | 2 件（`isoFormat` などが 2 乗の時間・`CarbonInterval::fromString`） |
+| `league/commonmark` | 2.10.7 | 2.10.14 | 3 件（正規表現で時間を使い切る など） |
+| `setasign/fpdi` | v2.6.8 | v2.6.12 | 2 件（伸張でメモリを使い切る・終わらないループ） |
+| `vlucas/phpdotenv` | v5.8.0 | v5.8.1 | 低い 2 件（複数行・入れ子の値で時間を使う） |
+| `laravel/pint` | v1.29.0 | v1.33.0 | 1 件（開発用だけ・本番の vendor には入らない） |
+
+- 更新のコマンド（作業場所の cwd・**PHP 8.3 を名指し**）: `/opt/homebrew/opt/php@8.3/bin/php /opt/homebrew/bin/composer update guzzlehttp/guzzle guzzlehttp/promises guzzlehttp/psr7 laravel/framework laravel/pint league/commonmark nesbot/carbon setasign/fpdi symfony/error-handler symfony/http-foundation symfony/http-kernel symfony/mailer symfony/mime symfony/routing vlucas/phpdotenv --no-scripts`（`--with-dependencies` を付けない）
+- 15 部品が上がり、新しく入る部品・消える部品は無い。`check-platform-reqs --lock --no-dev` は PHP 8.3 で通る
+- ⚠ 最初は知らせの出た 13 部品だけを名指しして、guzzle 7.19.1 が promises ^2.6.2 を要るので止まった → promises と psr7 を足した
+
+### 中身の確かめ（main repo の古い vendor と並べて読んだ）
+
+| 変わった所 | 中身 | このアプリへの影響 |
+|---|---|---|
+| 入力チェックの文の組み立て（`FormatsMessages::makeReplacements()`） | 項目名と `:input` を目印に置き換えてから最後に `strtr` で戻す（項目名や入力に `:max` のような文字が入っていても、ほかの置き換えに巻き込まれない）。項目名の `:index`・`:position` を先に置き換える | 和名に `:position` を入れる DAD の原価・人員配置の文（Bug #112）は全件テストが通る。アプリの置き換えは `ShapeCheckingValidator` の 1 か所（`makeReplacements()` を呼ぶだけ）で、独自の `Validator::replacer` は無い |
+| クエリビルダー | 引数 2 つの `whereNot`・`whereRelation` の仲間・`wherePivot`・`firstWhere`・`orWhereAll` などは、演算子を「=」に決めてから値を渡す（`func_num_args()`）。演算子に null を明示して渡したときも「=」 | 引数 2 つの呼び方の結果は前と同じ。演算子に null を渡す呼び方はアプリに無い |
+| `TrustProxies` | 形の正しくない `X-Forwarded-Prefix` を捨てる | 本番はプロキシの見出しを使っていない（今と同じ） |
+| URL の組み立て（`RouteUrlGenerator`） | ベースのパスを `preg_quote` してから比べる | 本番のベース `/system/manage/index.php` で前と同じ。`route:cache` の比べも同じ（下） |
+| `RedirectResponse::enforceSameOrigin()` | 行き先の検査を厳しく | アプリは使っていない |
+| `vlucas/phpdotenv`（`.env` を読む） | 複数行の値の読み方を private のメソッドから中へ移した（同じ流れ） | 本番は `config:cache` のあとで `.env` を読まない。読み方は前と同じ |
+| guzzle・psr7・promises | プロキシの見出し・形の崩れたプロキシの URL の扱い | 外へつなぐのは ZEAL の Google スプレッドシートの取込（`ZealSheetClient`）とバックアップの送り先（`S3BackupStorage`）。どちらもプロキシを使わない |
+| symfony の 5 部品・fpdi・carbon・commonmark | 見出し・セッション・HttpCache・メールの宛先と見出し・PDF の読み込み・日付の書式 | fpdi は決裁の PDF（mPDF）・mime と mailer は通知メール。HttpCache・PostgreSQL のセッションは使っていない。commonmark で Markdown を描く所は無い。どれも全件テストで通る |
+
+### 検証
+
+- `composer audit --locked`: **45 件 → 0 件**
+- 全件 **OK (6388 tests, 79222 assertions)**（PHP 8.3・`--display-phpunit-deprecations` で警告・非推奨 0・5 分 59 秒・184.00 MB。上げる前と同じ本数）
+- コンパイル済みビュー **331 本 / INVALID 0**
+- `route:cache` を新旧の部品で作って比べると、どちらも 711,502 バイトで、名前の無いルートに毎回ランダムに付く名前（`generated::…`）を伏せれば同じ
+- 画面・アプリのコードは変えていないので、実ブラウザの確認はしていない
+
+### 本番反映の手順（前回と同じ）
+
+**DB 変更なし・新しいアプリのクラスなし・新しい部品なし**。どの段も利用者の一言の承認を取ってから。
+
+1. 反映の前に本番を読む: framework・guzzle の版・`vendor/composer/installed.json` と `composer.lock` の md5 が手元の今の値（4 回目の反映のあとの `cce802b3…`・`7795a779…`）と一致・`laravel.log` が Nov 18 01:45（3333 行）のまま・`vendor/bin/phpunit` が無い
+2. main repo で `13.x` を早送り → `composer install --no-dev` → `composer dump-autoload --no-dev --optimize`（どちらも main repo の cwd・PHP 8.3 で。⚠ `vendor/bin/phpunit` が無いことを確かめる）
+3. `./deploy.sh`（vendor の部品が送られる）
+4. 反映の後に本番を読む: 部品の版・`installed.json`・`composer.lock` の md5・コンパイル済みビューの lint（332 本の見込み＝手元の 331 本＋本番に残る `components/app-layout`）・`routes-v7.php` の大きさ（12/16 の反映のあとの 711,403 バイトから変わらない見込み）・`laravel.log`・ログイン画面
+- ⚠ 戻すときは、`894ce57c` で main repo の `composer install --no-dev` をし直して `./deploy.sh` する（表の変更が無いのでそのまま戻せる）
+
 ## バックログ完了状況
 
 優先度 1〜5 のすべてのバックログ項目が本番稼働中。周辺ビル調査は第1段（2026-08-17）・
@@ -9515,6 +9573,8 @@ lint（INVALID 0）と、ログイン済みの実 Chrome での目視まで確�
 **区画のステータスの自動の動き（2026-12-09〜11・土地の区画管理 その1）は 2026-12-16 に本番反映済み**（上の節。`13.x` = `46946929`〈反映のときは push していない〉・本番の 17 本が手元と md5 で一致・本番のビュー 332 本の lint〈INVALID 0〉・`laravel.log` は Nov 18 01:45 のまま・新しい決まりと食い違う本番の区画 5 つ〈土地 #9・#7・#18 の 1号地・分譲地 #7 の 2号地と 4号地〉は書き換えていない。案件〈仕入れ案件・分譲地〉を手で「販売中」にすると、その案件の未販売の区画が販売中になり、販売中・販売済から販売中より前へ戻すと、何にも紐づいていない販売中の区画が未販売に戻る〈利用者の決定・イ〉。紐付けが外れて区画を戻すとき・契約の無い建売につなぐとき・区画を足すフォームの初期値も、案件のステータスで未販売か販売中を決める。決まりは新しいクラス `App\Support\LotStatusAutomation` の 1 か所で、手で案件のステータスを変える 4 か所は保存と区画の書き換えを 1 つのトランザクションにした。全件 6355 本・変異 22 行〈穴 0・等価 0〉・ビュー 331 本の lint〈INVALID 0〉・実ブラウザで確認・最後の点検〈直してからマージ → Minor のコメントと `use` を直した〉。DB 変更・ルート変更なし・新しいクラスが 1 つ＝本番反映では main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`）。
 
 **土地の区画管理の画面（2026-12-09〜16・土地の区画管理 その2）は 2026-12-16 に本番反映済み**（上の節。`13.x` = `a8a53a1b`〈反映のときは push していない〉・本番のアプリの 10 本と読み込みの表 2 本が手元と md5 で一致・本番のビュー 333 本の lint〈INVALID 0〉・ルート 502 本・`laravel.log` は Nov 18 01:45 のまま・本番に残った古い `_lot_section.blade.php` は同じ日に md5 を確かめて消した・ログインした画面で #9 の区画管理の画面と詳細を見るだけで確かめた。仕入れ案件（土地）の区画の登録・編集・削除と「分譲地に変える」を新しい区画管理の画面〈`realestate.procurements.lots`・全員が開ける・ルート 1 本〉へ移し、区画ごとの原価額・粗利額と 6 つの合計を分譲地と同じ見え方で出す。詳細には要約の「区画管理」のカードだけを残す。新しいクラス `App\Support\ProcurementLotTable`。全件 6388 本・変異 22 行〈穴 0・等価 0〉・ビュー 331 本の lint〈INVALID 0〉・実ブラウザ 7 項目・最後の点検〈直してからマージ → Important 1 と Minor 4 を直した〉。DB 変更なし・新しいクラスが 1 つ＝main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh` で出した）。
+
+**既存の部品の既知の弱点を直す 5 回目（2026-12-18）は本番未反映**（上の節。`composer audit` の 45 件〈13 部品〉を、今の大きな版の中の更新で 0 件にした。15 部品が上がり、変わったのは `composer.lock` だけ。差分を読み、このアプリの動きが変わる所は無かった〈入力チェックの文の置き換えの守り・引数 2 つのクエリの「=」など〉。全件 6388 本・ビュー 331 本の lint〈INVALID 0〉・新旧の部品で作った `route:cache` は同じ。枝 `deps-audit-1218`。本番反映は main repo で `13.x` を早送りし `composer install --no-dev`・`composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`）。
 
 その他の新規要件は別途追記する。
 
