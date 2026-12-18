@@ -9272,7 +9272,7 @@ RewriteRule ^$ index.php [R=302,L]
 
 - 見ていないもの: 画面（ログと件数だけを読んだ）
 
-## 🚧 既存の部品の既知の弱点を直す 5 回目（今の大きな版の中で更新）— 本番未反映
+## ✅ 既存の部品の既知の弱点を直す 5 回目（今の大きな版の中で更新）— 本番反映済み
 
 前回（2026-12-04・上の「既存の部品の既知の弱点を直す 4 回目」の節）のあと、`composer audit --locked` が **45 件（13 部品）**を出した（2026-12-18。重いもの 8 件）。
 利用者の指示（2026-12-18「候補 2 で進めて」）で、前回と同じ形で直した。作業場所 `.claude/worktrees/deps-audit-1218`・枝 `deps-audit-1218`（13.x = `894ce57c` から）。
@@ -9329,6 +9329,21 @@ RewriteRule ^$ index.php [R=302,L]
 3. `./deploy.sh`（vendor の部品が送られる）
 4. 反映の後に本番を読む: 部品の版・`installed.json`・`composer.lock` の md5・コンパイル済みビューの lint（332 本の見込み＝手元の 331 本＋本番に残る `components/app-layout`）・`routes-v7.php` の大きさ（12/16 の反映のあとの 711,403 バイトから変わらない見込み）・`laravel.log`・ログイン画面
 - ⚠ 戻すときは、`894ce57c` で main repo の `composer install --no-dev` をし直して `./deploy.sh` する（表の変更が無いのでそのまま戻せる）
+
+### 本番反映（2026-12-18 実施）
+
+利用者の承認を取って流した（反映の前の読み取りは「読み取りを流して」、反映は「反映して」、反映のあとの読み取りは「読み取りを流して」）。**DB 変更・新しいアプリのクラス・新しい部品は無し**。
+
+| 段 | 見たこと | 結果 |
+|---|---|---|
+| 1 反映の前の本番の読み取り（読むだけ） | 部品の版・md5・記録・開発用の部品 | framework v12.75.0・`composer.lock`・`installed.json` の md5 が 4 回目の反映のあとの値と一致 ／ `laravel.log` は Nov 18 01:45（3333 行）のまま ／ `vendor/bin/phpunit` 無し |
+| 2 早送りと読み込みの表 | main repo | `13.x` を `894ce57c` から **`81c8dfd9`** へ早送り（push はしていない）→ main repo の cwd で `composer install --no-dev` → `composer dump-autoload --no-dev --optimize`（PHP 8.3） |
+| 3 `./deploy.sh` | 2026-12-18 10:08 ごろ終了（日本時間） | 終了コード 0。部品の名簿の作り直しと 3 つのキャッシュとも成功 ／ 外からの確かめ（ログインしない）: ログイン画面 200・ダッシュボードはログイン画面へ 302 |
+| 4 反映の後の本番の読み取り（読むだけ） | md5・版・ビュー・キャッシュ・ビルド・記録 | `composer.lock`（`ee195702…`）・`installed.json`（`7356bed6…`）・`autoload_static.php`（`1fa6f0b8…`）の **3 本とも手元と md5 が一致** ／ 本番の PHP で Laravel 12.77.0 が起動・本番に入る 14 部品とも新しい版（上げた 15 部品のうち pint は開発用で本番に無い）・部品は 96 ／ コンパイル済みビュー **332 本 / INVALID 0**（見込みどおり）／ `routes-v7.php` は 711,403 バイトで変わらず・`config.php` と `routes-v7.php` は 600・名簿 2 本は 700（どれも 10:08 に作り直し）／ ビルドは両側とも `app-o1yvrcrl.css`・`app-NiVQbl_Q.js` ／ `laravel.log` は Nov 18 01:45（3333 行）のまま ／ `vendor/bin/phpunit` 無し |
+
+⚠ 画面・アプリのコードは変えていないので、ログインした画面の確認はしていない。
+
+⚠ `origin/13.x` への push は反映のときはしていない（origin/13.x = `894ce57c`）。
 
 ## バックログ完了状況
 
@@ -9574,7 +9589,7 @@ lint（INVALID 0）と、ログイン済みの実 Chrome での目視まで確�
 
 **土地の区画管理の画面（2026-12-09〜16・土地の区画管理 その2）は 2026-12-16 に本番反映済み**（上の節。`13.x` = `a8a53a1b`〈反映のときは push していない〉・本番のアプリの 10 本と読み込みの表 2 本が手元と md5 で一致・本番のビュー 333 本の lint〈INVALID 0〉・ルート 502 本・`laravel.log` は Nov 18 01:45 のまま・本番に残った古い `_lot_section.blade.php` は同じ日に md5 を確かめて消した・ログインした画面で #9 の区画管理の画面と詳細を見るだけで確かめた。仕入れ案件（土地）の区画の登録・編集・削除と「分譲地に変える」を新しい区画管理の画面〈`realestate.procurements.lots`・全員が開ける・ルート 1 本〉へ移し、区画ごとの原価額・粗利額と 6 つの合計を分譲地と同じ見え方で出す。詳細には要約の「区画管理」のカードだけを残す。新しいクラス `App\Support\ProcurementLotTable`。全件 6388 本・変異 22 行〈穴 0・等価 0〉・ビュー 331 本の lint〈INVALID 0〉・実ブラウザ 7 項目・最後の点検〈直してからマージ → Important 1 と Minor 4 を直した〉。DB 変更なし・新しいクラスが 1 つ＝main repo の cwd で `composer dump-autoload --no-dev --optimize` のあと `./deploy.sh` で出した）。
 
-**既存の部品の既知の弱点を直す 5 回目（2026-12-18）は本番未反映**（上の節。`composer audit` の 45 件〈13 部品〉を、今の大きな版の中の更新で 0 件にした。15 部品が上がり、変わったのは `composer.lock` だけ。差分を読み、このアプリの動きが変わる所は無かった〈入力チェックの文の置き換えの守り・引数 2 つのクエリの「=」など〉。全件 6388 本・ビュー 331 本の lint〈INVALID 0〉・新旧の部品で作った `route:cache` は同じ。枝 `deps-audit-1218`。本番反映は main repo で `13.x` を早送りし `composer install --no-dev`・`composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`）。
+**既存の部品の既知の弱点を直す 5 回目（2026-12-18）は 2026-12-18 に本番反映済み**（上の節。`composer audit` の 45 件〈13 部品〉を、今の大きな版の中の更新で 0 件にした。15 部品が上がり、変わったのは `composer.lock` だけ。差分を読み、このアプリの動きが変わる所は無かった〈入力チェックの文の置き換えの守り・引数 2 つのクエリの「=」など〉。全件 6388 本・ビュー 331 本の lint〈INVALID 0〉・新旧の部品で作った `route:cache` は同じ。枝 `deps-audit-1218`。`13.x` = `81c8dfd9`〈反映のときは push していない〉・main repo で `composer install --no-dev`・`composer dump-autoload --no-dev --optimize` のあと `./deploy.sh`。本番の `composer.lock`・`installed.json`・`autoload_static.php` が手元と md5 で一致・本番のビュー 332 本の lint〈INVALID 0〉・本番の PHP で新しい版が起動した・`laravel.log` は Nov 18 01:45 のまま）。
 
 その他の新規要件は別途追記する。
 
