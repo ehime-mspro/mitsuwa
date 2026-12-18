@@ -507,7 +507,7 @@ class MailTestCommandTest extends TestCase
 
     /**
      * 画面の案内の期待値を、実装と同じく PHP_BINARY から組み立てる
-     * （さくらでは `php` だけだと既定の PHP 7.4 が動いてしまうため、案内は必ず PHP_BINARY で組み立てる）。
+     * （さくらでは `php` だけだとさくらの既定の PHP が動き、それが 8.3 とは限らないため、案内は必ず PHP_BINARY で組み立てる）。
      */
     private function phpArtisan(string $arguments): string
     {
